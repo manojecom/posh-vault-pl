@@ -12,16 +12,16 @@ export default function AddEmailForm() {
         type="email"
         required
         placeholder="name@example.com"
-        className="flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-white outline-none focus:border-amber-400"
+        className="flex-1 rounded-lg border border-line-2 bg-surface px-3 py-2 text-ink outline-none focus:border-brand"
       />
       <button
         disabled={pending}
-        className="rounded-lg bg-amber-400 px-4 py-2 font-medium text-neutral-950 hover:bg-amber-300 disabled:opacity-60"
+        className="rounded-lg bg-brand px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
       >
         Add email
       </button>
-      {state?.error && <p className="text-sm text-red-400 sm:self-center">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-emerald-400 sm:self-center">{state.ok}</p>}
+      {state?.error && <p className="text-sm text-red-600 sm:self-center">{state.error}</p>}
+      {state?.ok && <p className="text-sm text-emerald-600 sm:self-center">{state.ok}</p>}
     </form>
   );
 }

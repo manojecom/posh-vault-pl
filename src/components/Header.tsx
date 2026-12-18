@@ -1,20 +1,22 @@
+import Image from "next/image";
 import Link from "next/link";
 import { logOut } from "@/app/actions";
 
 export default function Header({ email, isAdmin }: { email: string; isAdmin: boolean }) {
   return (
-    <header className="border-b border-neutral-800 bg-neutral-950">
+    <header className="bg-brand text-white">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-        <Link href="/dashboard" className="text-white">
-          <span className="text-xs uppercase tracking-[0.2em] text-amber-400">The Posh Vault</span>
-          <span className="ml-2 font-semibold">P&amp;L Dashboard</span>
+        <Link href="/dashboard" className="flex items-center gap-4">
+          <Image src="/manofy-logo-white.png" alt="Manofy" width={120} height={22} priority />
+          <span className="hidden h-6 w-px bg-white/30 sm:block" />
+          <span className="hidden font-medium sm:block">The Posh Vault P&amp;L</span>
         </Link>
-        <nav className="flex items-center gap-5 text-sm text-neutral-300">
-          <Link href="/dashboard" className="hover:text-white">Dashboard</Link>
-          {isAdmin && <Link href="/admin" className="hover:text-white">Access</Link>}
-          <span className="hidden text-neutral-500 sm:inline">{email}</span>
+        <nav className="flex items-center gap-5 text-sm">
+          <Link href="/dashboard" className="text-white/85 hover:text-white">Dashboard</Link>
+          {isAdmin && <Link href="/admin" className="text-white/85 hover:text-white">Access</Link>}
+          <span className="hidden text-white/60 md:inline">{email}</span>
           <form action={logOut}>
-            <button className="rounded-md border border-neutral-700 px-3 py-1.5 hover:border-neutral-500">Log out</button>
+            <button className="rounded-md border border-white/40 px-3 py-1.5 hover:bg-white/10">Log out</button>
           </form>
         </nav>
       </div>

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "The Posh Vault | P&L Dashboard",
+  title: "The Posh Vault P&L | Manofy",
   description: "Profit and loss dashboard for The Posh Vault",
 };
 
