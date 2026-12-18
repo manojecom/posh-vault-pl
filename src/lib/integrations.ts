@@ -20,7 +20,7 @@ async function checkShopify(): Promise<ConnectionStatus> {
     const creds = await getShopifyToken();
     if (!creds) return { name, state: "missing", detail: "Not connected yet. Use Connect Shopify." };
     const data = await shopifyGraphql<{ shop: { name: string } }>("{ shop { name } }");
-    return { name, state: "connected", detail: `${data.shop.name} (${creds.shop})` };
+    return { name, state: "connected", detail: `${data.shop.name} (${creds.shop}), key renews automatically` };
   } catch (e) {
     return { name, state: "error", detail: (e as Error).message.slice(0, 160) };
   }

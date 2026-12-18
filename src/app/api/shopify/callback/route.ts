@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { isValidShop, saveShopifyToken, shopifyConfig, verifyShopifyQuery } from "@/lib/shopify";
+import { isValidShop, saveShopifyToken, tokenSetFromResponse, shopifyConfig, verifyShopifyQuery } from "@/lib/shopify";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ client_id: cfg.clientId, client_secret: cfg.clientSecret, code }),
+      body: JSON.stringify({ client_id: cfg.clientId, client_secret: cfg.clientSecret, code, expiring: 1 }),
       cache: "no-store",
     });
   } catch (e) {
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   }
 
   const session = await getSession();
-  await saveShopifyToken(shop, body.access_token, body.scope ?? "", session?.email);
+  await saveShopifyToken(shop, tokenSetFromResponse(body), body.scope ?? "", session?.email);
 
   const res = NextResponse.redirect(new URL(session ? "/admin?shopify=connected" : "/shopify-connected", cfg.appUrl));
   res.cookies.delete({ name: "shopify_oauth_state", path: "/api/shopify" });

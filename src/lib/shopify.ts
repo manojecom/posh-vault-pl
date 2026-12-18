@@ -48,18 +48,93 @@ export function verifyShopifyQuery(params: URLSearchParams) {
   return safeEqualHex(hmacHex(clientSecret, message), hmac);
 }
 
-export async function saveShopifyToken(shop: string, token: string, scopes: string, by?: string) {
+/** Shopify now issues expiring offline tokens (1h) with a rotating refresh token (90d). */
+export type ShopifyTokenSet = {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number; // epoch ms
+  refreshExpiresAt?: number; // epoch ms
+};
+
+type TokenResponse = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  refresh_token_expires_in?: number;
+};
+
+export function tokenSetFromResponse(body: TokenResponse): ShopifyTokenSet {
+  const now = Date.now();
+  return {
+    accessToken: body.access_token ?? "",
+    refreshToken: body.refresh_token,
+    expiresAt: body.expires_in ? now + body.expires_in * 1000 : undefined,
+    refreshExpiresAt: body.refresh_token_expires_in ? now + body.refresh_token_expires_in * 1000 : undefined,
+  };
+}
+
+export async function saveShopifyToken(shop: string, set: ShopifyTokenSet, scopes: string, by?: string) {
+  const secretCipher = encrypt(JSON.stringify(set));
   await db.integration.upsert({
     where: { provider: "shopify" },
-    update: { account: shop, secretCipher: encrypt(token), scopes, connectedBy: by ?? null, connectedAt: new Date() },
-    create: { provider: "shopify", account: shop, secretCipher: encrypt(token), scopes, connectedBy: by ?? null },
+    update: { account: shop, secretCipher, scopes, connectedBy: by ?? null, connectedAt: new Date() },
+    create: { provider: "shopify", account: shop, secretCipher, scopes, connectedBy: by ?? null },
   });
+}
+
+async function updateShopifyTokenSet(set: ShopifyTokenSet) {
+  await db.integration.update({ where: { provider: "shopify" }, data: { secretCipher: encrypt(JSON.stringify(set)) } });
+}
+
+function parseStored(cipher: string): ShopifyTokenSet {
+  const plain = decrypt(cipher);
+  try {
+    const parsed = JSON.parse(plain);
+    if (parsed && typeof parsed.accessToken === "string") return parsed;
+  } catch {
+    // older format: a bare token string
+  }
+  return { accessToken: plain };
+}
+
+let refreshing: Promise<ShopifyTokenSet> | null = null;
+
+async function refreshTokenSet(shop: string, set: ShopifyTokenSet): Promise<ShopifyTokenSet> {
+  const { clientId, clientSecret } = shopifyConfig();
+  if (!set.refreshToken) throw new Error("Shopify key expired. Please click Reconnect.");
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: set.refreshToken,
+    }),
+    cache: "no-store",
+  });
+  const body = (await res.json().catch(() => ({}))) as TokenResponse;
+  if (!res.ok || !body.access_token) {
+    throw new Error(`Shopify key refresh failed (HTTP ${res.status}). Please click Reconnect.`);
+  }
+  const next = tokenSetFromResponse(body);
+  if (!next.refreshToken) next.refreshToken = set.refreshToken;
+  await updateShopifyTokenSet(next);
+  return next;
 }
 
 export async function getShopifyToken() {
   const row = await db.integration.findUnique({ where: { provider: "shopify" } });
   if (!row) return null;
-  return { shop: row.account, token: decrypt(row.secretCipher), scopes: row.scopes, connectedAt: row.connectedAt };
+  let set = parseStored(row.secretCipher);
+  const soon = Date.now() + 5 * 60 * 1000;
+  if (set.expiresAt && set.expiresAt < soon) {
+    refreshing ??= refreshTokenSet(row.account, set).finally(() => {
+      refreshing = null;
+    });
+    set = await refreshing;
+  }
+  return { shop: row.account, token: set.accessToken, scopes: row.scopes, connectedAt: row.connectedAt, expiring: !!set.expiresAt };
 }
 
 export async function shopifyGraphql<T = unknown>(query: string, variables?: Record<string, unknown>): Promise<T> {
