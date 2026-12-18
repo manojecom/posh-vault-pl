@@ -149,20 +149,23 @@ model MetaCampaignDaily {
   @@index([date])
 }
 
-/// Shopify's own sales report (ShopifyQL "FROM sales"), per store-timezone day and sales channel.
-/// Matches Shopify Analytics: returns and order edits count on the day they happen.
-model ShopifySalesDaily {
-  date       String // YYYY-MM-DD store timezone
+/// Shopify sales events per order and store-timezone day, built from each order's sales agreements
+/// (original sale, edits, returns). Summed per day this matches Shopify Analytics "Total sales".
+model ShopifySaleDay {
+  orderId    String
+  date       String // YYYY-MM-DD store timezone, the day the change happened
   channel    String
   gross      Decimal  @db.Decimal(12, 2)
-  discounts  Decimal  @db.Decimal(12, 2) // negative
-  returns    Decimal  @db.Decimal(12, 2) // negative
+  discounts  Decimal  @db.Decimal(12, 2) // positive amount taken off
+  returns    Decimal  @db.Decimal(12, 2) // positive amount returned
   netSales   Decimal  @db.Decimal(12, 2)
   shipping   Decimal  @db.Decimal(12, 2)
   taxes      Decimal  @db.Decimal(12, 2)
+  other      Decimal  @db.Decimal(12, 2) // duties, fees, tips
   totalSales Decimal  @db.Decimal(12, 2)
-  orders     Int
+  orders     Int // 1 on the day the order was placed
   syncedAt   DateTime @default(now())
 
-  @@id([date, channel])
+  @@id([orderId, date])
+  @@index([date])
 }

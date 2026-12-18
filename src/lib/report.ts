@@ -40,7 +40,7 @@ export async function getReport(from: string, to: string) {
   const end = startOfDay(addDays(to, 1));
   const days = daysInRange(from, to);
 
-  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest, campRows, salesRows] = await Promise.all([
+  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest, campRows, salesRows, saleDayCount] = await Promise.all([
     db.shopifyOrder.findMany({ where: { processedAt: { gte: start, lt: end }, test: false, cancelledAt: null } }),
     getCosts(),
     getExpenses(),
@@ -50,7 +50,8 @@ export async function getReport(from: string, to: string) {
     db.syncState.findMany(),
     db.shopifyOrder.findFirst({ orderBy: { processedAt: "asc" }, select: { processedAt: true } }),
     db.metaCampaignDaily.findMany({ where: { date: { gte: from, lte: to } } }),
-    db.shopifySalesDaily.findMany({ where: { date: { gte: from, lte: to } } }),
+    db.shopifySaleDay.findMany({ where: { date: { gte: from, lte: to } } }),
+    db.shopifySaleDay.count(),
   ]);
 
   // ---- Shopify
@@ -105,7 +106,7 @@ export async function getReport(from: string, to: string) {
   let netSales = subtotal;
   // Prefer Shopify's own sales report: it matches Shopify Analytics exactly (returns and order
   // edits count on the day they happen). Order-level data still drives COGS, sources and UTMs.
-  const useSalesReport = !!syncs.find((x) => x.source === "shopify_sales")?.lastSuccessAt;
+  const useSalesReport = saleDayCount > 0;
   const salesByDay = new Map<string, { total: number; net: number; ship: number; orders: number }>();
   if (useSalesReport) {
     revenue = 0; shipping = 0; tax = 0; discounts = 0; gross = 0; returns = 0; netSales = 0; orderCount = 0;
@@ -114,10 +115,10 @@ export async function getReport(from: string, to: string) {
     for (const row of salesRows) {
       const t = Number(row.totalSales);
       revenue += t;
-      shipping += Number(row.shipping);
+      shipping += Number(row.shipping) + Number(row.other);
       tax += Number(row.taxes);
-      discounts += -Number(row.discounts);
-      returns += -Number(row.returns);
+      discounts += Number(row.discounts);
+      returns += Number(row.returns);
       gross += Number(row.gross);
       netSales += Number(row.netSales);
       orderCount += row.orders;
@@ -128,7 +129,7 @@ export async function getReport(from: string, to: string) {
       const d = daily.get(row.date);
       if (d) { d.revenue += t; d.orders += row.orders; }
       const sd = salesByDay.get(row.date) ?? { total: 0, net: 0, ship: 0, orders: 0 };
-      sd.total += t; sd.net += Number(row.netSales); sd.ship += Number(row.shipping); sd.orders += row.orders;
+      sd.total += t; sd.net += Number(row.netSales); sd.ship += Number(row.shipping) + Number(row.other); sd.orders += row.orders;
       salesByDay.set(row.date, sd);
     }
     paidOrders = orderCount;
