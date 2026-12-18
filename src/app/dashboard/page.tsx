@@ -130,7 +130,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         {/* 1. At a glance */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <HeroTile label="Revenue (Shopify)" value={money(k.revenue)} sub={`${count(k.orders)} orders · AOV ${money(k.aov, true)}`} />
+          <HeroTile
+            label="Revenue (Shopify)"
+            value={money(k.revenue)}
+            sub={`Total sales, same as Shopify Analytics · ${count(k.orders)} orders · AOV ${money(k.aov, true)}`}
+          />
           <HeroTile
             label="Ad spend"
             value={metaWaiting && !otherAdSpend ? "–" : money(k.marketingSpend)}
@@ -148,7 +152,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
 
         <div className="grid gap-4 lg:grid-cols-5">
-          <Card title="Revenue by channel" subtitle="Shopify sales channel each order came through" className="lg:col-span-2">
+          <Card title="Revenue by channel" subtitle="Shopify sales channels. They add up to total revenue, each sale counted once." className="lg:col-span-2">
             <BarList rows={r.channels} total={k.revenue} />
           </Card>
           <Card title="Revenue by day" subtitle="Shopify total sales" className="lg:col-span-3">
@@ -168,9 +172,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         />
         <div className="grid gap-4 lg:grid-cols-5">
           <Card className="lg:col-span-2">
-            <PlRow label="Revenue (Shopify)" value={r.pl.revenue} />
-            <PlRow label="Tax collected" value={r.pl.tax} minus />
-            <PlRow label="Net revenue" value={r.pl.netRevenue} strong />
+            <PlRow label="Gross sales" value={r.pl.gross} />
+            <PlRow label="Discounts" value={r.pl.discounts} minus />
+            <PlRow label="Returns" value={r.pl.returns} minus />
+            <PlRow label="Net sales" value={r.pl.netSales} strong />
+            <PlRow label="Shipping charged" value={r.pl.shipping} />
+            <PlRow label="Net revenue" value={r.pl.netRevenue} strong note="excl. tax" />
             <PlRow
               label="Cost of goods"
               value={r.pl.cogs}
@@ -208,10 +215,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
 
         {/* 3. Shopify detail */}
-        <SectionTitle title="Shopify revenue detail" sub="Where revenue came from, based on each customer's last visit before ordering" />
+        <SectionTitle title="Shopify revenue detail" sub="Orders placed in this range, split by the customer's last visit before ordering. Each order is counted once, so nothing overlaps." />
         <div className="grid gap-4 lg:grid-cols-5">
           <Card title="Revenue by source" className="lg:col-span-2">
-            <BarList rows={r.sources} total={k.revenue} />
+            <BarList rows={r.sources} total={k.ordersRevenue} />
           </Card>
           <Card title="Revenue by UTM campaign" subtitle="Orders whose last visit carried a UTM campaign tag" className="lg:col-span-3">
             <Table
@@ -224,7 +231,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
 
         {/* 4. Meta */}
-        <SectionTitle title="Meta ads" sub={`The Posh Vault LLC + The Posh Vault - Local · numbers as Meta reports them${r.sync.meta.lastSuccessAt ? ` · synced ${ago(r.sync.meta.lastSuccessAt)}` : ""}`} />
+        <SectionTitle title="Meta ads" sub={`The Posh Vault LLC + The Posh Vault - Local · numbers as Meta reports them. Meta's purchase value is already inside Shopify revenue and is never added on top${r.sync.meta.lastSuccessAt ? ` · synced ${ago(r.sync.meta.lastSuccessAt)}` : ""}`} />
         {metaWaiting ? (
           <p className="text-sm text-ink-3">Waiting for the Meta access token.</p>
         ) : (
@@ -277,7 +284,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
 
         {/* 5. Klaviyo */}
-        <SectionTitle title="Klaviyo email" sub="Shopify revenue Klaviyo attributes to emails (Klaviyo's attribution window, so it overlaps with the numbers above)" />
+        <SectionTitle title="Klaviyo email" sub="Part of Shopify revenue that Klaviyo credits to emails (its own attribution window). Already inside Shopify revenue, never added on top." />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Attributed revenue" value={money(r.klaviyo.attributed)} sub={`${pct(r.klaviyo.shareOfShopify)} of Shopify revenue`} />
           <Kpi label="Flows" value={money(r.klaviyo.flowsRevenue)} sub={`${r.klaviyo.liveFlows} live flows`} />

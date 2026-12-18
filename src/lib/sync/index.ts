@@ -2,6 +2,7 @@ import "server-only";
 import { syncKlaviyo } from "./klaviyo";
 import { syncMeta, syncMetaCampaigns } from "./meta";
 import { syncShopify } from "./shopify";
+import { syncShopifySales } from "./shopifySales";
 
 const g = globalThis as unknown as { __pvSync?: Promise<void> | null; __pvTimer?: NodeJS.Timeout };
 
@@ -10,7 +11,7 @@ export function syncAll(): Promise<void> {
   if (g.__pvSync) return g.__pvSync;
   g.__pvSync = (async () => {
     const started = Date.now();
-    await Promise.allSettled([syncShopify(), syncMeta().then(syncMetaCampaigns), syncKlaviyo()]);
+    await Promise.allSettled([syncShopify(), syncShopifySales(), syncMeta().then(syncMetaCampaigns), syncKlaviyo()]);
     console.log(`[sync] done in ${Math.round((Date.now() - started) / 1000)}s`);
   })().finally(() => {
     g.__pvSync = null;

@@ -40,7 +40,7 @@ export async function getReport(from: string, to: string) {
   const end = startOfDay(addDays(to, 1));
   const days = daysInRange(from, to);
 
-  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest, campRows] = await Promise.all([
+  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest, campRows, salesRows] = await Promise.all([
     db.shopifyOrder.findMany({ where: { processedAt: { gte: start, lt: end }, test: false, cancelledAt: null } }),
     getCosts(),
     getExpenses(),
@@ -50,6 +50,7 @@ export async function getReport(from: string, to: string) {
     db.syncState.findMany(),
     db.shopifyOrder.findFirst({ orderBy: { processedAt: "asc" }, select: { processedAt: true } }),
     db.metaCampaignDaily.findMany({ where: { date: { gte: from, lte: to } } }),
+    db.shopifySalesDaily.findMany({ where: { date: { gte: from, lte: to } } }),
   ]);
 
   // ---- Shopify
@@ -97,8 +98,42 @@ export async function getReport(from: string, to: string) {
       byCampaign.set(key, b);
     }
   }
-  const orderCount = orders.length;
-  const netRevenue = subtotal + shipping; // excl. tax, after discounts and returns
+  let orderCount = orders.length;
+  const orderRevenue = revenue;
+  let gross = subtotal + discounts;
+  let returns = refunded;
+  let netSales = subtotal;
+  // Prefer Shopify's own sales report: it matches Shopify Analytics exactly (returns and order
+  // edits count on the day they happen). Order-level data still drives COGS, sources and UTMs.
+  const useSalesReport = !!syncs.find((x) => x.source === "shopify_sales")?.lastSuccessAt;
+  const salesByDay = new Map<string, { total: number; net: number; ship: number; orders: number }>();
+  if (useSalesReport) {
+    revenue = 0; shipping = 0; tax = 0; discounts = 0; gross = 0; returns = 0; netSales = 0; orderCount = 0;
+    byChannel.clear();
+    for (const d of daily.values()) { d.revenue = 0; d.orders = 0; }
+    for (const row of salesRows) {
+      const t = Number(row.totalSales);
+      revenue += t;
+      shipping += Number(row.shipping);
+      tax += Number(row.taxes);
+      discounts += -Number(row.discounts);
+      returns += -Number(row.returns);
+      gross += Number(row.gross);
+      netSales += Number(row.netSales);
+      orderCount += row.orders;
+      const b = byChannel.get(row.channel) ?? { revenue: 0, orders: 0 };
+      b.revenue += t;
+      b.orders += row.orders;
+      byChannel.set(row.channel, b);
+      const d = daily.get(row.date);
+      if (d) { d.revenue += t; d.orders += row.orders; }
+      const sd = salesByDay.get(row.date) ?? { total: 0, net: 0, ship: 0, orders: 0 };
+      sd.total += t; sd.net += Number(row.netSales); sd.ship += Number(row.shipping); sd.orders += row.orders;
+      salesByDay.set(row.date, sd);
+    }
+    paidOrders = orderCount;
+  }
+  const netRevenue = netSales + shipping; // excl. tax, after discounts and returns
 
   // ---- Meta
   const accounts = metaAdAccountIds();
@@ -149,7 +184,7 @@ export async function getReport(from: string, to: string) {
   const metaConnected = !!process.env.META_ACCESS_TOKEN;
 
   // ---- costs
-  const paymentFees = revenue * (costs.paymentFeePct / 100) + paidOrders * costs.paymentFeeFixed;
+  const paymentFees = Math.max(0, revenue) * (costs.paymentFeePct / 100) + paidOrders * costs.paymentFeeFixed;
   const fulfilment = orderCount * (costs.shippingCostPerOrder + costs.packagingPerOrder);
   let otherExpenses = 0;
   const expenseLines = expenses
@@ -173,8 +208,15 @@ export async function getReport(from: string, to: string) {
       if (Number(o.totalPrice) > 0) dPaid++;
       dCogs += costs.cogsMode === "margin" ? sub * (1 - margin) : o.cogsKnown ? Number(o.cogs) : Math.max(Number(o.cogs), sub * (1 - margin));
     }
+    if (useSalesReport) {
+      const sd = salesByDay.get(day) ?? { total: 0, net: 0, ship: 0, orders: 0 };
+      dNet = sd.net + sd.ship;
+      dRev = sd.total;
+      dPaid = sd.orders;
+    }
+    const dOrderCount = useSalesReport ? dPaid : dayOrders.length;
     const dExp = expenses.reduce((acc, e) => acc + expenseForDay(e, day), 0);
-    d.net = dNet - dCogs - (dRev * costs.paymentFeePct) / 100 - dPaid * costs.paymentFeeFixed - dayOrders.length * (costs.shippingCostPerOrder + costs.packagingPerOrder) - d.spend - dExp;
+    d.net = dNet - dCogs - (dRev * costs.paymentFeePct) / 100 - dPaid * costs.paymentFeeFixed - dOrderCount * (costs.shippingCostPerOrder + costs.packagingPerOrder) - d.spend - dExp;
   }
 
   // ---- Klaviyo
@@ -256,8 +298,9 @@ export async function getReport(from: string, to: string) {
       netMarginPct: netRevenue > 0 ? (netProfit / netRevenue) * 100 : null,
       newCustomers,
       newCustomerRevenue: r2(newCustomerRevenue),
-      returningCustomers: orderCount - newCustomers,
-      returningRevenue: r2(revenue - newCustomerRevenue),
+      ordersRevenue: r2(orderRevenue),
+      returningCustomers: orders.length - newCustomers,
+      returningRevenue: r2(orderRevenue - newCustomerRevenue),
       marketingSpend: r2(spend + expenseLines.filter((e) => e.category === "Other ad spend").reduce((a, e) => a + e.amount, 0)),
       mer: (() => {
         const m = spend + expenseLines.filter((e) => e.category === "Other ad spend").reduce((a, e) => a + e.amount, 0);
@@ -269,6 +312,11 @@ export async function getReport(from: string, to: string) {
     pl: {
       revenue: r2(revenue),
       tax: r2(tax),
+      gross: r2(gross),
+      returns: r2(returns),
+      netSales: r2(netSales),
+      shipping: r2(shipping),
+      fromSalesReport: useSalesReport,
       netRevenue: r2(netRevenue),
       discounts: r2(discounts),
       refunded: r2(refunded),
