@@ -13,6 +13,7 @@ export default function Header({ email, isAdmin }: { email: string; isAdmin: boo
         </Link>
         <nav className="flex items-center gap-5 text-sm">
           <Link href="/dashboard" className="text-white/85 hover:text-white">Dashboard</Link>
+          <Link href="/costs" className="text-white/85 hover:text-white">Costs</Link>
           {isAdmin && <Link href="/admin" className="text-white/85 hover:text-white">Access</Link>}
           <span className="hidden text-white/60 md:inline">{email}</span>
           <form action={logOut}>
