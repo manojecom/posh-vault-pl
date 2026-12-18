@@ -83,22 +83,29 @@ async function syncAttribution(fromYmd: string, toYmd: string) {
   const res = await kv("metric-aggregates", { method: "POST", body });
   const attrs = res.data?.attributes ?? {};
   const dates: string[] = (attrs.dates ?? []).map((d: string) => d.slice(0, 10));
-  const rows: { date: string; flowId: string; messageId: string; revenue: number; orders: number }[] = [];
+  const merged = new Map<string, { date: string; flowId: string; messageId: string; revenue: number; orders: number }>();
   for (const r of attrs.data ?? []) {
     const [flowId = "", messageId = ""] = r.dimensions ?? [];
     const sums: number[] = r.measurements?.sum_value ?? [];
     const counts: number[] = r.measurements?.count ?? [];
     dates.forEach((date, i) => {
       if ((sums[i] ?? 0) !== 0 || (counts[i] ?? 0) !== 0) {
-        rows.push({ date, flowId: flowId ?? "", messageId: messageId ?? "", revenue: Math.round((sums[i] ?? 0) * 100) / 100, orders: Math.round(counts[i] ?? 0) });
+        // null and "" dimensions both mean "not attributed": merge them so the key stays unique
+        const f = flowId ?? "";
+        const m = messageId ?? "";
+        const key = `${date}|${f}|${m}`;
+        const row = merged.get(key) ?? { date, flowId: f, messageId: m, revenue: 0, orders: 0 };
+        row.revenue = Math.round((row.revenue + (sums[i] ?? 0)) * 100) / 100;
+        row.orders += Math.round(counts[i] ?? 0);
+        merged.set(key, row);
       }
     });
   }
   await db.$transaction([
     db.klaviyoAttribution.deleteMany({ where: { date: { gte: fromYmd, lte: toYmd } } }),
-    db.klaviyoAttribution.createMany({ data: rows }),
+    db.klaviyoAttribution.createMany({ data: [...merged.values()] }),
   ]);
-  return rows.length;
+  return merged.size;
 }
 
 function pickName(a: any) {
