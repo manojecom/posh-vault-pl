@@ -53,21 +53,57 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                   <input type="radio" name="cogsMode" value="shopify" defaultChecked={c.cogsMode === "shopify"} className="mt-0.5 accent-[var(--brand)]" />
                   <span>
                     <span className="font-medium">Use Shopify product costs</span>
-                    <span className="mt-0.5 block text-xs text-ink-3">The &quot;Cost per item&quot; on each product. Items with no cost use the gross margin below.</span>
+                    <span className="mt-0.5 block text-xs text-ink-3">The &quot;Cost per item&quot; on each product. Items with no cost are estimated with the blended margin below.</span>
                   </span>
                 </label>
                 <label className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-mist">
                   <input type="radio" name="cogsMode" value="margin" defaultChecked={c.cogsMode === "margin"} className="mt-0.5 accent-[var(--brand)]" />
                   <span>
                     <span className="font-medium">Use one gross margin for everything</span>
-                    <span className="mt-0.5 block text-xs text-ink-3">Ignores Shopify costs and applies the margin below to all sales.</span>
+                    <span className="mt-0.5 block text-xs text-ink-3">Ignores Shopify costs and applies the blended margin below to all sales.</span>
                   </span>
                 </label>
               </div>
             </fieldset>
+            <fieldset>
+              <legend className="text-sm font-medium text-ink">Gross margin by business model</legend>
+              <p className="mt-1 text-xs text-ink-3">
+                Only used for items that have no &quot;Cost per item&quot; in Shopify (or for everything if you pick &quot;one gross margin&quot; above). Set each margin and roughly what share of sales it makes up; the dashboard uses the weighted average.
+              </p>
+              <div className="mt-3 overflow-hidden rounded-lg border border-line">
+                <div className="grid grid-cols-[1fr_7rem_7rem] gap-3 bg-mist px-3 py-2 text-xs font-medium text-ink-3">
+                  <span>Business model</span>
+                  <span>Gross margin</span>
+                  <span>Share of sales</span>
+                </div>
+                {[
+                  { label: "Direct buyouts", help: "Pay 55% of expected resale value", m: "marginBuyoutPct", x: "mixBuyoutPct", mv: c.marginBuyoutPct, xv: c.mixBuyoutPct },
+                  { label: "Consignment", help: "Commission kept", m: "marginConsignPct", x: "mixConsignPct", mv: c.marginConsignPct, xv: c.mixConsignPct },
+                  { label: "Vendor inventory", help: "Average margin on vendor stock", m: "marginVendorPct", x: "mixVendorPct", mv: c.marginVendorPct, xv: c.mixVendorPct },
+                ].map((row) => (
+                  <div key={row.m} className="grid grid-cols-[1fr_7rem_7rem] items-center gap-3 border-t border-line px-3 py-2 text-sm">
+                    <span>
+                      <span className="font-medium">{row.label}</span>
+                      <span className="block text-xs text-ink-3">{row.help}</span>
+                    </span>
+                    <div className="relative">
+                      <input name={row.m} defaultValue={row.mv} inputMode="decimal" aria-label={`${row.label} gross margin`} className={input + " mt-0"} />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3">%</span>
+                    </div>
+                    <div className="relative">
+                      <input name={row.x} defaultValue={row.xv} inputMode="decimal" aria-label={`${row.label} share of sales`} className={input + " mt-0"} />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3">%</span>
+                    </div>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between border-t border-line bg-mist px-3 py-2 text-sm">
+                  <span className="font-medium">Blended margin used for estimates</span>
+                  <span className="font-semibold tabular-nums">{c.fallbackMarginPct}%</span>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-ink-3">Shares don&apos;t need to add up to exactly 100; they are used as weights. Equal shares give a simple average.</p>
+            </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Gross margin" name="fallbackMarginPct" value={c.fallbackMarginPct} suffix="%" help="Share of the sale price you keep after product cost." />
-              <div />
               <Field label="Payment fee" name="paymentFeePct" value={c.paymentFeePct} suffix="%" help="Shopify Payments online rate is usually 2.9%." />
               <Field label="Fixed fee per order" name="paymentFeeFixed" value={c.paymentFeeFixed} suffix="$" help="Usually $0.30 per transaction." />
               <Field label="Shipping cost per order" name="shippingCostPerOrder" value={c.shippingCostPerOrder} suffix="$" help="What you pay the carrier, on average." />

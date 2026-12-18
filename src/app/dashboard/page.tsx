@@ -43,9 +43,9 @@ function SyncPill({ name, info, connected, waiting }: { name: string; info: Repo
   return <Pill state="ok">{name} synced {ago(info.lastSuccessAt)}</Pill>;
 }
 
-function PlRow({ label, value, strong, minus, note }: { label: string; value: number; strong?: boolean; minus?: boolean; note?: string }) {
+function PlRow({ label, value, strong, minus, note, sub }: { label: string; value: number; strong?: boolean; minus?: boolean; note?: string; sub?: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 py-1.5 text-sm ${strong ? "border-t border-line font-semibold text-ink" : "text-ink-2"}`}>
+    <div className={`flex items-baseline justify-between gap-4 text-sm ${sub ? "py-0.5 pl-4 text-xs text-ink-3" : "py-1.5"} ${strong ? "border-t border-line font-semibold text-ink" : sub ? "" : "text-ink-2"}`}>
       <span>
         {label}
         {note && <span className="ml-1.5 text-xs font-normal text-ink-3">{note}</span>}
@@ -182,14 +182,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               label="Cost of goods"
               value={r.pl.cogs}
               minus
-              note={
-                r.pl.costs.cogsMode === "margin"
-                  ? `at ${r.pl.costs.fallbackMarginPct}% margin`
-                  : r.pl.cogsEstimatedOrders
-                    ? `Shopify costs, ${r.pl.cogsEstimatedOrders} orders estimated`
-                    : "Shopify product costs"
-              }
+              note={r.pl.costs.cogsMode === "margin" ? `estimated at ${r.pl.costs.fallbackMarginPct}% blended margin` : undefined}
             />
+            {r.pl.costs.cogsMode !== "margin" && (
+              <>
+                <PlRow sub label="From Shopify (cost per item)" value={r.pl.cogsShopify} minus />
+                <PlRow
+                  sub
+                  label={`Estimated, ${r.pl.cogsEstimatedOrders} order${r.pl.cogsEstimatedOrders === 1 ? "" : "s"} with no cost in Shopify`}
+                  value={r.pl.cogsEstimated}
+                  minus
+                  note={r.pl.cogsEstimated ? `${money(r.pl.uncostedSales, true)} of sales at ${r.pl.costs.fallbackMarginPct}% margin` : undefined}
+                />
+              </>
+            )}
             <PlRow label="Gross profit" value={r.pl.grossProfit} strong />
             <PlRow label="Payment fees" value={r.pl.paymentFees} minus note={`${r.pl.costs.paymentFeePct}% + $${r.pl.costs.paymentFeeFixed.toFixed(2)}`} />
             <PlRow label="Shipping & packaging" value={r.pl.fulfilment} minus />

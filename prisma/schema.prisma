@@ -63,6 +63,9 @@ model ShopifyOrder {
   grossTotal    Decimal   @db.Decimal(12, 2) // original total
   cogs          Decimal   @db.Decimal(12, 2)
   cogsKnown     Boolean // every line item had a unit cost
+  costedSales   Decimal   @default(0) @db.Decimal(12, 2) // sales value of items with a Shopify cost
+  uncostedSales Decimal   @default(0) @db.Decimal(12, 2) // sales value of items with no Shopify cost (estimated)
+  linesSynced   Boolean   @default(false)
   syncedAt      DateTime  @default(now())
 
   @@index([processedAt])
@@ -112,7 +115,13 @@ model SyncState {
 model CostSettings {
   id                  String   @id @default("default")
   cogsMode            String   @default("shopify") // "shopify" = product costs from Shopify, "margin" = fixed gross margin
-  fallbackMarginPct   Decimal  @default(60) @db.Decimal(5, 2) // gross margin used when an item has no cost in Shopify
+  fallbackMarginPct   Decimal  @default(60) @db.Decimal(5, 2) // legacy, replaced by the blended margin below
+  marginBuyoutPct     Decimal  @default(45) @db.Decimal(5, 2) // direct buyouts: pay 55% of resale value
+  marginConsignPct    Decimal  @default(30) @db.Decimal(5, 2) // consignment: commission kept
+  marginVendorPct     Decimal  @default(25) @db.Decimal(5, 2) // vendor-bought inventory
+  mixBuyoutPct        Decimal  @default(33.34) @db.Decimal(5, 2) // share of sales, used to weight the blend
+  mixConsignPct       Decimal  @default(33.33) @db.Decimal(5, 2)
+  mixVendorPct        Decimal  @default(33.33) @db.Decimal(5, 2)
   paymentFeePct       Decimal  @default(2.9) @db.Decimal(5, 2)
   paymentFeeFixed     Decimal  @default(0.30) @db.Decimal(8, 2)
   shippingCostPerOrder Decimal @default(0) @db.Decimal(8, 2)

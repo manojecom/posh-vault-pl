@@ -16,7 +16,12 @@ export async function saveCosts(form: FormData) {
   const session = await requireUser();
   const data = {
     cogsMode: form.get("cogsMode") === "margin" ? "margin" : "shopify",
-    fallbackMarginPct: num(form.get("fallbackMarginPct"), 0, 100, 60),
+    marginBuyoutPct: num(form.get("marginBuyoutPct"), 0, 100, 45),
+    marginConsignPct: num(form.get("marginConsignPct"), 0, 100, 30),
+    marginVendorPct: num(form.get("marginVendorPct"), 0, 100, 25),
+    mixBuyoutPct: num(form.get("mixBuyoutPct"), 0, 100, 33.34),
+    mixConsignPct: num(form.get("mixConsignPct"), 0, 100, 33.33),
+    mixVendorPct: num(form.get("mixVendorPct"), 0, 100, 33.33),
     paymentFeePct: num(form.get("paymentFeePct"), 0, 20, 2.9),
     paymentFeeFixed: num(form.get("paymentFeeFixed"), 0, 10, 0.3),
     shippingCostPerOrder: num(form.get("shippingCostPerOrder"), 0, 10000, 0),

@@ -3,7 +3,14 @@ import { db } from "./db";
 
 export type Costs = {
   cogsMode: "shopify" | "margin";
+  /** Blended gross margin: the client's three business-model margins weighted by their sales mix. */
   fallbackMarginPct: number;
+  marginBuyoutPct: number;
+  marginConsignPct: number;
+  marginVendorPct: number;
+  mixBuyoutPct: number;
+  mixConsignPct: number;
+  mixVendorPct: number;
   paymentFeePct: number;
   paymentFeeFixed: number;
   shippingCostPerOrder: number;
@@ -14,9 +21,18 @@ export type Costs = {
 
 export async function getCosts(): Promise<Costs> {
   const row = await db.costSettings.findUnique({ where: { id: "default" } });
+  const m = {
+    marginBuyoutPct: Number(row?.marginBuyoutPct ?? 45),
+    marginConsignPct: Number(row?.marginConsignPct ?? 30),
+    marginVendorPct: Number(row?.marginVendorPct ?? 25),
+    mixBuyoutPct: Number(row?.mixBuyoutPct ?? 33.34),
+    mixConsignPct: Number(row?.mixConsignPct ?? 33.33),
+    mixVendorPct: Number(row?.mixVendorPct ?? 33.33),
+  };
   return {
     cogsMode: row?.cogsMode === "margin" ? "margin" : "shopify",
-    fallbackMarginPct: Number(row?.fallbackMarginPct ?? 60),
+    fallbackMarginPct: blendedMargin(m),
+    ...m,
     paymentFeePct: Number(row?.paymentFeePct ?? 2.9),
     paymentFeeFixed: Number(row?.paymentFeeFixed ?? 0.3),
     shippingCostPerOrder: Number(row?.shippingCostPerOrder ?? 0),
@@ -59,3 +75,9 @@ export const EXPENSE_CATEGORIES = [
   "Shipping & logistics",
   "Other",
 ] as const;
+
+export function blendedMargin(m: { marginBuyoutPct: number; marginConsignPct: number; marginVendorPct: number; mixBuyoutPct: number; mixConsignPct: number; mixVendorPct: number }) {
+  const w = m.mixBuyoutPct + m.mixConsignPct + m.mixVendorPct;
+  if (w <= 0) return Math.round(((m.marginBuyoutPct + m.marginConsignPct + m.marginVendorPct) / 3) * 10) / 10;
+  return Math.round(((m.marginBuyoutPct * m.mixBuyoutPct + m.marginConsignPct * m.mixConsignPct + m.marginVendorPct * m.mixVendorPct) / w) * 10) / 10;
+}

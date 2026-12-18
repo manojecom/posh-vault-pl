@@ -19,7 +19,7 @@ const ORDERS_QUERY = `query Orders($after: String, $q: String!) {
       currentTotalTaxSet { shopMoney { amount } }
       totalRefundedSet { shopMoney { amount } }
       totalPriceSet { shopMoney { amount } }
-      lineItems(first: 20) { nodes { currentQuantity variant { inventoryItem { unitCost { amount } } } } }
+      lineItems(first: 20) { nodes { currentQuantity discountedUnitPriceAfterAllDiscountsSet { shopMoney { amount } } variant { inventoryItem { unitCost { amount } } } } }
     }
   }
 }`;
@@ -47,7 +47,7 @@ type OrderNode = {
   currentTotalTaxSet: Money;
   totalRefundedSet: Money;
   totalPriceSet: Money;
-  lineItems: { nodes: { currentQuantity: number; variant: { inventoryItem: { unitCost: { amount: string } | null } | null } | null }[] };
+  lineItems: { nodes: { currentQuantity: number; discountedUnitPriceAfterAllDiscountsSet: Money; variant: { inventoryItem: { unitCost: { amount: string } | null } | null } | null }[] };
 };
 
 const amt = (m: Money) => Number(m?.shopMoney?.amount ?? 0);
@@ -56,11 +56,19 @@ function toRow(o: OrderNode): Prisma.ShopifyOrderCreateInput {
   const lv = o.customerJourneySummary?.lastVisit;
   let cogs = 0;
   let cogsKnown = true;
+  let costedSales = 0; // sales value of items that have a cost in Shopify
+  let uncostedSales = 0; // sales value of items with no cost in Shopify (estimated later)
   for (const li of o.lineItems.nodes) {
     if (li.currentQuantity <= 0) continue;
     const cost = li.variant?.inventoryItem?.unitCost?.amount;
-    if (cost == null) cogsKnown = false;
-    else cogs += Number(cost) * li.currentQuantity;
+    const sale = amt(li.discountedUnitPriceAfterAllDiscountsSet) * li.currentQuantity;
+    if (cost == null) {
+      cogsKnown = false;
+      uncostedSales += sale;
+    } else {
+      cogs += Number(cost) * li.currentQuantity;
+      costedSales += sale;
+    }
   }
   return {
     id: o.id,
@@ -86,6 +94,9 @@ function toRow(o: OrderNode): Prisma.ShopifyOrderCreateInput {
     grossTotal: amt(o.totalPriceSet),
     cogs: Math.round(cogs * 100) / 100,
     cogsKnown,
+    costedSales: Math.round(costedSales * 100) / 100,
+    uncostedSales: Math.round(uncostedSales * 100) / 100,
+    linesSynced: true,
     syncedAt: new Date(),
   };
 }
@@ -108,8 +119,10 @@ async function fetchPage(q: string, after: string | null) {
 export async function syncShopify() {
   if (!(await getShopifyToken())) return;
   const haveSaleDays = (await db.shopifySaleDay.count()) > 0;
+  const missingLines = (await db.shopifyOrder.count({ where: { linesSynced: false } })) > 0;
   await tracked("shopify", async (prevCursor) => {
-    const cursor = haveSaleDays ? prevCursor : null; // first run with sale days: re-read every order
+    // re-read every order on the first run with sale days, or when older rows lack item-level cost data
+    const cursor = haveSaleDays && !missingLines ? prevCursor : null;
     const since = cursor ? new Date(new Date(cursor).getTime() - 10 * 60 * 1000) : new Date(Date.now() - 61 * 86400_000);
     const q = `updated_at:>='${since.toISOString()}'`;
     let after: string | null = null;

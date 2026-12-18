@@ -59,8 +59,17 @@ export async function getReport(from: string, to: string) {
   const byChannel = new Map<string, Bucket>();
   const bySource = new Map<string, Bucket>();
   const byCampaign = new Map<string, Bucket & { source: string }>();
-  let revenue = 0, subtotal = 0, shipping = 0, tax = 0, discounts = 0, refunded = 0, cogs = 0, paidOrders = 0, newCustomers = 0, newCustomerRevenue = 0, cogsEstimatedOrders = 0;
+  let revenue = 0, subtotal = 0, shipping = 0, tax = 0, discounts = 0, refunded = 0, cogs = 0, cogsShopify = 0, cogsEstimated = 0, costedSales = 0, uncostedSales = 0, paidOrders = 0, newCustomers = 0, newCustomerRevenue = 0, cogsEstimatedOrders = 0;
   const margin = costs.fallbackMarginPct / 100;
+  /** COGS for one order: Shopify "Cost per item" where set; items without a cost are estimated at the blended margin. */
+  function orderCogs(o: (typeof orders)[number]) {
+    const sub = Number(o.subtotal);
+    if (costs.cogsMode === "margin") return { shopify: 0, estimated: Math.max(0, sub) * (1 - margin), uncosted: 0 };
+    if (o.cogsKnown) return { shopify: Number(o.cogs), estimated: 0, uncosted: 0 };
+    // older rows without item-level data: estimate the part of the subtotal not covered by known costs
+    const uncosted = o.linesSynced ? Number(o.uncostedSales) : Math.max(0, sub - Number(o.costedSales));
+    return { shopify: Number(o.cogs), estimated: uncosted * (1 - margin), uncosted };
+  }
   for (const o of orders) {
     const total = Number(o.totalPrice);
     const sub = Number(o.subtotal);
@@ -71,14 +80,15 @@ export async function getReport(from: string, to: string) {
     tax += Number(o.tax);
     discounts += Number(o.discounts);
     refunded += Number(o.refunded);
-    let c: number;
-    if (costs.cogsMode === "margin") c = sub * (1 - margin);
-    else if (o.cogsKnown) c = Number(o.cogs);
-    else {
-      c = Math.max(Number(o.cogs), sub * (1 - margin));
-      if (sub > 0) cogsEstimatedOrders++;
+    const oc = orderCogs(o);
+    cogs += oc.shopify + oc.estimated;
+    cogsShopify += oc.shopify;
+    cogsEstimated += oc.estimated;
+    if (oc.estimated > 0) cogsEstimatedOrders++;
+    if (costs.cogsMode !== "margin") {
+      costedSales += Number(o.costedSales);
+      uncostedSales += oc.uncosted;
     }
-    cogs += c;
     if (total > 0) paidOrders++;
     if (o.orderIndex === 1) {
       newCustomers++;
@@ -207,7 +217,8 @@ export async function getReport(from: string, to: string) {
       dNet += sub + Number(o.shipping);
       dRev += Number(o.totalPrice);
       if (Number(o.totalPrice) > 0) dPaid++;
-      dCogs += costs.cogsMode === "margin" ? sub * (1 - margin) : o.cogsKnown ? Number(o.cogs) : Math.max(Number(o.cogs), sub * (1 - margin));
+      const oc = orderCogs(o);
+      dCogs += oc.shopify + oc.estimated;
     }
     if (useSalesReport) {
       const sd = salesByDay.get(day) ?? { total: 0, net: 0, ship: 0, orders: 0 };
@@ -332,6 +343,11 @@ export async function getReport(from: string, to: string) {
       netProfit: r2(netProfit),
       netMarginPct: netRevenue > 0 ? (netProfit / netRevenue) * 100 : null,
       cogsEstimatedOrders,
+      cogsShopify: r2(cogsShopify),
+      cogsEstimated: r2(cogsEstimated),
+      costedSales: r2(costedSales),
+      uncostedSales: r2(uncostedSales),
+      measuredMarginPct: costedSales > 0 ? Math.round((1 - cogsShopify / costedSales) * 1000) / 10 : null,
       costs,
     },
     daily: [...daily.entries()].map(([date, d]) => ({ date, revenue: r2(d.revenue), orders: d.orders, spend: r2(d.spend), net: r2(d.net) })),
