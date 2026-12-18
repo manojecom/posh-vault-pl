@@ -248,7 +248,7 @@ export async function syncKlaviyo() {
     return { cursor: deep ? new Date().toISOString() : cursor };
   });
   // slower, rate limited pieces run separately so they never block revenue numbers
-  if ((await snapshotAge("lists")) > 55 * 60_000 && !audiencesRunning) {
+  if (Math.max(await snapshotAge("lists"), await snapshotAge("segments")) > 55 * 60_000 && !audiencesRunning) {
     // slow (rate limited): run in the background so the 5-minute cycle is not held up
     audiencesRunning = true;
     void tracked("klaviyo_lists", async () => (await syncAudiences(), {})).finally(() => {
