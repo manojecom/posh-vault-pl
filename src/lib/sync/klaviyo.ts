@@ -147,17 +147,31 @@ async function syncCampaigns() {
   await saveSnapshot("campaigns", campaigns);
 }
 
+/** Profile counts are only available one list / segment at a time (about 15 requests a minute). */
+async function profileCount(kind: "lists" | "segments", id: string) {
+  const field = kind === "lists" ? "list" : "segment";
+  const res = await kv(`${kind}/${id}?fields[${field}]=name&additional-fields[${field}]=profile_count`);
+  await sleep(4200);
+  return (res.data?.attributes?.profile_count ?? null) as number | null;
+}
+
+const ENGAGED = /engag|active|opener|clicker|vip|subscriber/i;
+
 async function syncAudiences() {
-  const lists = await kvAll("lists?fields[list]=name,created&additional-fields[list]=profile_count&page[size]=10", 20, 1100);
-  await saveSnapshot(
-    "lists",
-    lists.data.map((l) => ({ id: l.id, name: l.attributes?.name, count: l.attributes?.profile_count ?? null, created: l.attributes?.created ?? null })),
-  );
-  const segs = await kvAll("segments?fields[segment]=name,created,is_active&additional-fields[segment]=profile_count&page[size]=10", 20, 1100);
-  await saveSnapshot(
-    "segments",
-    segs.data.map((s) => ({ id: s.id, name: s.attributes?.name, count: s.attributes?.profile_count ?? null, active: s.attributes?.is_active ?? true })),
-  );
+  const lists = await kvAll("lists?fields[list]=name,created,updated", 20);
+  const listRows = [] as { id: string; name: string; count: number | null; created: string | null }[];
+  for (const l of lists.data.slice(0, 25)) {
+    listRows.push({ id: l.id, name: l.attributes?.name, count: await profileCount("lists", l.id), created: l.attributes?.created ?? null });
+  }
+  await saveSnapshot("lists", listRows);
+  const segs = await kvAll("segments?fields[segment]=name,created,updated,is_active", 20);
+  const active = segs.data.filter((s) => s.attributes?.is_active !== false);
+  active.sort((a, b) => Number(ENGAGED.test(b.attributes?.name ?? "")) - Number(ENGAGED.test(a.attributes?.name ?? "")));
+  const segRows = [] as { id: string; name: string; count: number | null; active: boolean }[];
+  for (const sg of active.slice(0, 20)) {
+    segRows.push({ id: sg.id, name: sg.attributes?.name, count: await profileCount("segments", sg.id), active: true });
+  }
+  await saveSnapshot("segments", segRows);
 }
 
 const REPORT_STATS = ["recipients", "delivered", "opens_unique", "open_rate", "clicks_unique", "click_rate", "conversions", "conversion_value", "unsubscribes"];
@@ -206,6 +220,8 @@ async function syncReports() {
   );
 }
 
+let audiencesRunning = false;
+
 export async function syncKlaviyo() {
   if (!process.env.KLAVIYO_PRIVATE_KEY) return;
   await tracked("klaviyo", async (cursor) => {
@@ -219,6 +235,12 @@ export async function syncKlaviyo() {
     return { cursor: deep ? new Date().toISOString() : cursor };
   });
   // slower, rate limited pieces run separately so they never block revenue numbers
-  if ((await snapshotAge("lists")) > 55 * 60_000) await tracked("klaviyo_lists", async () => (await syncAudiences(), {}));
+  if ((await snapshotAge("lists")) > 55 * 60_000 && !audiencesRunning) {
+    // slow (rate limited): run in the background so the 5-minute cycle is not held up
+    audiencesRunning = true;
+    void tracked("klaviyo_lists", async () => (await syncAudiences(), {})).finally(() => {
+      audiencesRunning = false;
+    });
+  }
   if ((await snapshotAge("campaign_report")) > 115 * 60_000) await tracked("klaviyo_reports", async () => (await syncReports(), {}));
 }

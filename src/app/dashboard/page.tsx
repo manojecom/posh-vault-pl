@@ -23,6 +23,12 @@ function SyncPill({ name, info, connected, waiting }: { name: string; info: Repo
         {name}: {waiting ?? "not connected"}
       </Pill>
     );
+  if (info.lastError?.includes("protected-customer-data"))
+    return (
+      <span title={info.lastError}>
+        <Pill state="warn">{name}: order access needs approval in the Shopify app settings</Pill>
+      </span>
+    );
   if (info.lastError && (!info.lastSuccessAt || (info.lastRunAt && info.lastRunAt > info.lastSuccessAt)))
     return (
       <span title={info.lastError}>
