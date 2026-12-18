@@ -27,3 +27,14 @@ model ApprovedEmail {
   addedBy   String?
   createdAt DateTime @default(now())
 }
+
+/// Credentials obtained at runtime (e.g. Shopify OAuth). Secrets are AES-GCM encrypted.
+model Integration {
+  provider     String   @id // "shopify"
+  account      String // e.g. shop domain
+  secretCipher String
+  scopes       String?
+  connectedBy  String?
+  connectedAt  DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
