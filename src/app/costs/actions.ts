@@ -45,9 +45,9 @@ export async function addExpense(form: FormData) {
   const date = String(form.get("date") ?? "");
   const startDate = String(form.get("startDate") ?? "");
   const endDate = String(form.get("endDate") ?? "");
-  if (!name || !Number.isFinite(amount) || amount <= 0) redirect("/costs?error=expense");
-  if (kind === "pct_sales" && amount > 100) redirect("/costs?error=pct");
-  if (kind === "one_time" && !isYmd(date)) redirect("/costs?error=date");
+  if (!name || !Number.isFinite(amount) || amount <= 0) redirect("/costs?tab=expenses&error=expense");
+  if (kind === "pct_sales" && amount > 100) redirect("/costs?tab=expenses&error=pct");
+  if (kind === "one_time" && !isYmd(date)) redirect("/costs?tab=expenses&error=date");
   const safeBack = back && back.startsWith("/dashboard") ? back : null;
   await db.expense.create({
     data: {
@@ -61,7 +61,7 @@ export async function addExpense(form: FormData) {
     },
   });
   revalidatePath("/dashboard");
-  redirect(safeBack ?? "/costs?saved=expense");
+  redirect(safeBack ?? "/costs?tab=expenses&saved=expense");
 }
 
 export async function deleteExpense(form: FormData) {
@@ -69,5 +69,5 @@ export async function deleteExpense(form: FormData) {
   const id = String(form.get("id") ?? "");
   if (id) await db.expense.deleteMany({ where: { id } });
   revalidatePath("/dashboard");
-  redirect("/costs");
+  redirect("/costs?tab=expenses");
 }

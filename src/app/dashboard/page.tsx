@@ -225,7 +225,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Card title="Net profit by day" subtitle="After product cost, fees, shipping, ad spend and expenses">
               <BarChart label="Net profit by day" data={r.daily.map((d) => ({ date: d.date, value: d.net }))} color="var(--accent-deep)" />
             </Card>
-            <Card title="Add an expense" subtitle="Monthly costs (team, software, rent) or one-off costs. They show up in the P&L straight away.">
+            <Card title="Add an expense" subtitle="Monthly, daily, per item (e.g. authentication), per order, % of sales or one-off. Shows in the P&L straight away.">
               <ExpenseForm inputClass={inputCls} backUrl={backUrl} compact />
             </Card>
           </div>
