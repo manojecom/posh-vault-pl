@@ -58,10 +58,12 @@ function toRow(o: OrderNode): Prisma.ShopifyOrderCreateInput {
   let cogsKnown = true;
   let costedSales = 0; // sales value of items that have a cost in Shopify
   let uncostedSales = 0; // sales value of items with no cost in Shopify (estimated later)
+  let units = 0; // product items still on the order (custom items without a product are not counted)
   for (const li of o.lineItems.nodes) {
     if (li.currentQuantity <= 0) continue;
     const cost = li.variant?.inventoryItem?.unitCost?.amount;
     const sale = amt(li.discountedUnitPriceAfterAllDiscountsSet) * li.currentQuantity;
+    if (li.variant) units += li.currentQuantity;
     if (cost == null) {
       cogsKnown = false;
       uncostedSales += sale;
@@ -96,6 +98,7 @@ function toRow(o: OrderNode): Prisma.ShopifyOrderCreateInput {
     cogsKnown,
     costedSales: Math.round(costedSales * 100) / 100,
     uncostedSales: Math.round(uncostedSales * 100) / 100,
+    units,
     linesSynced: true,
     syncedAt: new Date(),
   };

@@ -2,7 +2,7 @@
 import "server-only";
 import { db } from "./db";
 import { addDays, daysInRange, startOfDay, ymdInTz } from "./dates";
-import { expenseForDay, getCosts, getExpenses } from "./costs";
+import { expenseForDay, getCosts, getExpenses, type DayStats } from "./costs";
 import { metaAdAccountIds } from "./integrations";
 
 export function sourceLabel(o: { source: string; utmSource: string | null; utmMedium: string | null; channel: string }) {
@@ -194,15 +194,37 @@ export async function getReport(from: string, to: string) {
   });
   const metaConnected = !!process.env.META_ACCESS_TOKEN;
 
+  // ---- per-day activity for usage-based expenses (per item, per order, % of sales)
+  const unitsByDay = new Map<string, number>();
+  const ordersByDay = new Map<string, { orders: number; net: number }>();
+  for (const o of orders) {
+    const day = ymdInTz(o.processedAt);
+    unitsByDay.set(day, (unitsByDay.get(day) ?? 0) + o.units);
+    const b = ordersByDay.get(day) ?? { orders: 0, net: 0 };
+    b.orders += 1;
+    b.net += Number(o.subtotal);
+    ordersByDay.set(day, b);
+  }
+  const dayStats = (day: string): DayStats => {
+    const sd = useSalesReport ? salesByDay.get(day) : null;
+    const ob = ordersByDay.get(day);
+    return {
+      orders: useSalesReport ? (sd?.orders ?? 0) : (ob?.orders ?? 0),
+      units: unitsByDay.get(day) ?? 0,
+      netSales: useSalesReport ? (sd?.net ?? 0) : (ob?.net ?? 0),
+    };
+  };
+  const unitsSold = [...unitsByDay.entries()].filter(([d]) => days.includes(d)).reduce((a, [, u]) => a + u, 0);
+
   // ---- costs
   const paymentFees = Math.max(0, revenue) * (costs.paymentFeePct / 100) + paidOrders * costs.paymentFeeFixed;
   const fulfilment = orderCount * (costs.shippingCostPerOrder + costs.packagingPerOrder);
   let otherExpenses = 0;
   const expenseLines = expenses
     .map((e) => {
-      const amount = days.reduce((acc, d) => acc + expenseForDay(e, d), 0);
+      const amount = days.reduce((acc, d) => acc + expenseForDay(e, d, dayStats(d)), 0);
       otherExpenses += amount;
-      return { name: e.name, category: e.category, kind: e.kind, amount: r2(amount) };
+      return { name: e.name, category: e.category, kind: e.kind, rate: e.amount, amount: r2(amount) };
     })
     .filter((e) => e.amount > 0);
   const grossProfit = netRevenue - cogs;
@@ -227,7 +249,7 @@ export async function getReport(from: string, to: string) {
       dPaid = sd.orders;
     }
     const dOrderCount = useSalesReport ? dPaid : dayOrders.length;
-    const dExp = expenses.reduce((acc, e) => acc + expenseForDay(e, day), 0);
+    const dExp = expenses.reduce((acc, e) => acc + expenseForDay(e, day, dayStats(day)), 0);
     d.net = dNet - dCogs - (dRev * costs.paymentFeePct) / 100 - dPaid * costs.paymentFeeFixed - dOrderCount * (costs.shippingCostPerOrder + costs.packagingPerOrder) - d.spend - dExp;
   }
 
@@ -343,6 +365,7 @@ export async function getReport(from: string, to: string) {
       netProfit: r2(netProfit),
       netMarginPct: netRevenue > 0 ? (netProfit / netRevenue) * 100 : null,
       cogsEstimatedOrders,
+      unitsSold,
       cogsShopify: r2(cogsShopify),
       cogsEstimated: r2(cogsEstimated),
       costedSales: r2(costedSales),

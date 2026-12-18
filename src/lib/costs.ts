@@ -42,7 +42,20 @@ export async function getCosts(): Promise<Costs> {
   };
 }
 
-export type ExpenseRow = { id: string; name: string; category: string; amount: number; kind: "monthly" | "one_time"; date: string | null; startDate: string | null; endDate: string | null };
+export const EXPENSE_KINDS = {
+  monthly: { label: "Monthly (fixed)", unit: "/month", help: "A fixed bill each month, e.g. rent, salaries, apps. Spread evenly over each day." },
+  daily: { label: "Daily (fixed)", unit: "/day", help: "A fixed cost every day, e.g. a daily ad budget outside Meta." },
+  per_item: { label: "Per item sold", unit: " per item", help: "Charged for every item (bag) sold, e.g. authentication $10–15 per bag." },
+  per_order: { label: "Per order", unit: " per order", help: "Charged once for every order, e.g. insurance, inserts, handling." },
+  pct_sales: { label: "% of net sales", unit: "% of net sales", help: "A percentage of net sales, e.g. a marketplace or affiliate commission." },
+  one_time: { label: "One-time", unit: "", help: "A single cost on one date, e.g. a photo shoot or equipment." },
+} as const;
+export type ExpenseKind = keyof typeof EXPENSE_KINDS;
+export const isExpenseKind = (k: string): k is ExpenseKind => k in EXPENSE_KINDS;
+
+export type ExpenseRow = { id: string; name: string; category: string; amount: number; kind: ExpenseKind; date: string | null; startDate: string | null; endDate: string | null };
+/** What happened on one day, used by the usage-based expense types. */
+export type DayStats = { orders: number; units: number; netSales: number };
 
 export async function getExpenses(): Promise<ExpenseRow[]> {
   const rows = await db.expense.findMany({ orderBy: { createdAt: "asc" } });
@@ -51,19 +64,28 @@ export async function getExpenses(): Promise<ExpenseRow[]> {
     name: e.name,
     category: e.category,
     amount: Number(e.amount),
-    kind: e.kind === "one_time" ? "one_time" : "monthly",
+    kind: isExpenseKind(e.kind) ? e.kind : "monthly",
     date: e.date,
     startDate: e.startDate,
     endDate: e.endDate,
   }));
 }
 
-/** Monthly expenses are spread evenly per day (amount x 12 / 365); one-time expenses land on their date. */
-export function expenseForDay(e: ExpenseRow, ymd: string) {
+/**
+ * One expense's cost on one day. Monthly = amount x 12 / 365 per day; daily = amount; per item / per order =
+ * amount x items or orders that day; % of net sales = amount% of that day's net sales; one-time on its date.
+ */
+export function expenseForDay(e: ExpenseRow, ymd: string, day: DayStats) {
   if (e.kind === "one_time") return e.date === ymd ? e.amount : 0;
   if (e.startDate && ymd < e.startDate) return 0;
   if (e.endDate && ymd > e.endDate) return 0;
-  return (e.amount * 12) / 365;
+  switch (e.kind) {
+    case "daily": return e.amount;
+    case "per_item": return e.amount * day.units;
+    case "per_order": return e.amount * day.orders;
+    case "pct_sales": return (e.amount / 100) * Math.max(0, day.netSales);
+    default: return (e.amount * 12) / 365;
+  }
 }
 
 export const EXPENSE_CATEGORIES = [
@@ -73,6 +95,7 @@ export const EXPENSE_CATEGORIES = [
   "Software & apps",
   "Rent & utilities",
   "Shipping & logistics",
+  "Authentication & product prep",
   "Other",
 ] as const;
 

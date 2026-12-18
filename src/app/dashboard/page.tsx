@@ -43,6 +43,17 @@ function SyncPill({ name, info, connected, waiting }: { name: string; info: Repo
   return <Pill state="ok">{name} synced {ago(info.lastSuccessAt)}</Pill>;
 }
 
+function expenseRule(kind: string, rate: number, units: number) {
+  switch (kind) {
+    case "one_time": return "one-time";
+    case "daily": return `${money(rate, true)} a day`;
+    case "per_item": return `${money(rate, true)} × ${units} items sold`;
+    case "per_order": return `${money(rate, true)} per order`;
+    case "pct_sales": return `${rate}% of net sales`;
+    default: return "monthly, pro-rated";
+  }
+}
+
 function PlRow({ label, value, strong, minus, note, sub }: { label: string; value: number; strong?: boolean; minus?: boolean; note?: string; sub?: boolean }) {
   return (
     <div className={`flex items-baseline justify-between gap-4 text-sm ${sub ? "py-0.5 pl-4 text-xs text-ink-3" : "py-1.5"} ${strong ? "border-t border-line font-semibold text-ink" : sub ? "" : "text-ink-2"}`}>
@@ -201,7 +212,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <PlRow label="Shipping & packaging" value={r.pl.fulfilment} minus />
             <PlRow label="Meta ad spend" value={r.pl.adSpend} minus note={metaWaiting ? "waiting for Meta" : undefined} />
             {r.pl.expenseLines.map((e) => (
-              <PlRow key={e.name + e.category} label={e.name} value={e.amount} minus note={`${e.category} · ${e.kind === "monthly" ? "monthly, pro-rated" : "one-time"}`} />
+              <PlRow key={e.name + e.category} label={e.name} value={e.amount} minus note={`${e.category} · ${expenseRule(e.kind, e.rate, r.pl.unitsSold)}`} />
             ))}
             {!r.pl.expenseLines.length && <PlRow label="Other expenses" value={0} minus note="none added yet" />}
             <PlRow label="Net profit" value={r.pl.netProfit} strong />
