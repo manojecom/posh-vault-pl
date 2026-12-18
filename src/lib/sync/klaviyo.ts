@@ -89,6 +89,8 @@ async function syncAttribution(fromYmd: string, toYmd: string) {
     const sums: number[] = r.measurements?.sum_value ?? [];
     const counts: number[] = r.measurements?.count ?? [];
     dates.forEach((date, i) => {
+      // Klaviyo can return a partial edge bucket outside the asked range; keep only whole days we replace
+      if (date < fromYmd || date > toYmd) return;
       if ((sums[i] ?? 0) !== 0 || (counts[i] ?? 0) !== 0) {
         // null and "" dimensions both mean "not attributed": merge them so the key stays unique
         const f = flowId ?? "";
