@@ -12,7 +12,8 @@ export async function tracked<T>(source: string, fn: (cursor: string | null) => 
     });
     return out.result;
   } catch (e) {
-    const msg = (e as Error).message?.slice(0, 500) ?? String(e);
+    const err = e as Error;
+    const msg = (err?.message ? `${err.name}: ${err.message}` : `${err?.name ?? "Error"} ${String(e)} ${err?.stack?.split("\n").slice(0, 3).join(" | ") ?? ""}`).slice(0, 500);
     console.error(`[sync:${source}]`, msg);
     await db.syncState.update({ where: { source }, data: { lastError: msg } });
     return undefined;
