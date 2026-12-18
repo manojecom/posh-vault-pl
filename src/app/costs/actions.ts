@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { isYmd } from "@/lib/dates";
+import { EXPENSE_CATEGORIES } from "@/lib/costs";
 
 function num(v: FormDataEntryValue | null, min: number, max: number, fallback: number) {
   const n = Number(String(v ?? "").replace(/[$,%\s]/g, ""));
@@ -32,14 +33,19 @@ export async function addExpense(form: FormData) {
   const name = String(form.get("name") ?? "").trim().slice(0, 80);
   const amount = num(form.get("amount"), 0, 10_000_000, NaN);
   const kind = form.get("kind") === "one_time" ? "one_time" : "monthly";
+  const cat = String(form.get("category") ?? "Other");
+  const category = (EXPENSE_CATEGORIES as readonly string[]).includes(cat) ? cat : "Other";
+  const back = String(form.get("back") ?? "") === "dashboard" ? String(form.get("backUrl") ?? "/dashboard") : null;
   const date = String(form.get("date") ?? "");
   const startDate = String(form.get("startDate") ?? "");
   const endDate = String(form.get("endDate") ?? "");
   if (!name || !Number.isFinite(amount) || amount <= 0) redirect("/costs?error=expense");
   if (kind === "one_time" && !isYmd(date)) redirect("/costs?error=date");
+  const safeBack = back && back.startsWith("/dashboard") ? back : null;
   await db.expense.create({
     data: {
       name,
+      category,
       amount,
       kind,
       date: kind === "one_time" ? date : null,
@@ -48,7 +54,7 @@ export async function addExpense(form: FormData) {
     },
   });
   revalidatePath("/dashboard");
-  redirect("/costs?saved=expense");
+  redirect(safeBack ?? "/costs?saved=expense");
 }
 
 export async function deleteExpense(form: FormData) {

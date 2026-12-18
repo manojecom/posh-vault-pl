@@ -3,8 +3,8 @@ import { Card } from "@/components/dash/ui";
 import { requireUser } from "@/lib/auth";
 import { getCosts, getExpenses } from "@/lib/costs";
 import { money, prettyDay } from "@/lib/format";
-import { addExpense, deleteExpense, saveCosts } from "./actions";
-import ExpenseKind from "./ExpenseKind";
+import { deleteExpense, saveCosts } from "./actions";
+import ExpenseForm from "./ExpenseKind";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +83,9 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               {expenses.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                   <div>
-                    <div className="font-medium text-ink">{e.name}</div>
+                    <div className="font-medium text-ink">
+                      {e.name} <span className="ml-1 rounded bg-mist px-1.5 py-0.5 text-xs font-normal text-ink-2">{e.category}</span>
+                    </div>
                     <div className="text-xs text-ink-3">
                       {e.kind === "monthly"
                         ? `Every month${e.startDate ? ` from ${prettyDay(e.startDate, true)}` : ""}${e.endDate ? ` until ${prettyDay(e.endDate, true)}` : ""}`
@@ -104,20 +106,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               ))}
             </ul>
           )}
-          <form action={addExpense} className="grid gap-3 sm:grid-cols-6">
-            <label className="text-sm sm:col-span-3">
-              <span className="font-medium">Name</span>
-              <input name="name" required placeholder="e.g. Shopify plan, rent, salaries" className={input} />
-            </label>
-            <label className="text-sm sm:col-span-3">
-              <span className="font-medium">Amount ($)</span>
-              <input name="amount" required inputMode="decimal" placeholder="0.00" className={input} />
-            </label>
-            <ExpenseKind inputClass={input} />
-            <div className="sm:col-span-6">
-              <button className="rounded-md border border-brand px-4 py-2 text-sm font-medium text-brand hover:bg-mist">Add expense</button>
-            </div>
-          </form>
+          <ExpenseForm inputClass={input} />
         </Card>
       </main>
     </div>

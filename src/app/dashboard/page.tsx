@@ -4,6 +4,7 @@ import AutoRefresh from "@/components/dash/AutoRefresh";
 import BarChart from "@/components/dash/BarChart";
 import RangePicker from "@/components/dash/RangePicker";
 import { BarList, Card, Kpi, Pill, Table } from "@/components/dash/ui";
+import ExpenseForm from "@/app/costs/ExpenseKind";
 import { requireUser } from "@/lib/auth";
 import { resolveRange, TZ } from "@/lib/dates";
 import { ago, count, money, pct, prettyDay, ratio } from "@/lib/format";
@@ -15,6 +16,7 @@ const ACCOUNT_NAMES: Record<string, string> = {
   act_1606178020694099: "The Posh Vault LLC",
   act_2347127405851217: "The Posh Vault - Local",
 };
+const inputCls = "mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none";
 
 function SyncPill({ name, info, connected, waiting }: { name: string; info: Report["sync"]["shopify"]; connected: boolean; waiting?: string }) {
   if (!connected)
@@ -56,21 +58,48 @@ function PlRow({ label, value, strong, minus, note }: { label: string; value: nu
   );
 }
 
+function SectionTitle({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line pb-2 pt-6">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {sub && <p className="mt-0.5 text-sm text-ink-3">{sub}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function HeroTile({ label, value, sub, tone }: { label: string; value: string; sub: React.ReactNode; tone?: "good" | "bad" | "muted" }) {
+  const color = tone === "good" ? "text-[#067647]" : tone === "bad" ? "text-[#b42318]" : tone === "muted" ? "text-ink-3" : "text-ink";
+  return (
+    <div className="rounded-xl border border-line bg-surface p-5">
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-3">{label}</div>
+      <div className={`mt-2 text-3xl font-semibold tabular-nums ${color}`}>{value}</div>
+      <div className="mt-1.5 text-sm text-ink-3">{sub}</div>
+    </div>
+  );
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await requireUser();
   const sp = await searchParams;
   const range = resolveRange(sp);
   const r = await getReport(range.from, range.to);
   const k = r.kpis;
-  const metaWaiting = !r.meta.connected;
+  const m = r.meta;
+  const metaWaiting = !m.connected;
   const sameDay = range.from === range.to;
   const coverageGap = r.shopifyEarliest && range.from < r.shopifyEarliest;
-  const segmentRows = [...r.klaviyo.engaged, ...r.klaviyo.segments.filter((s) => !r.klaviyo.engaged.includes(s))].slice(0, 12);
+  const shopifyBlocked = !!r.sync.shopify.lastError?.includes("protected-customer-data") && !r.sync.shopify.lastSuccessAt;
+  const segmentRows = [...r.klaviyo.engaged, ...r.klaviyo.segments.filter((s) => !r.klaviyo.engaged.includes(s))].slice(0, 10);
+  const otherAdSpend = k.marketingSpend - k.spend;
+  const backUrl = `/dashboard?${new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]).toString()}`;
 
   return (
     <div className="min-h-screen bg-bg text-ink">
       <Header email={session.email} isAdmin={session.role === "ADMIN"} />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="text-2xl font-semibold">P&amp;L dashboard</h1>
@@ -85,54 +114,61 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="flex flex-wrap gap-2">
           <SyncPill name="Shopify" info={r.sync.shopify} connected />
-          <SyncPill name="Meta" info={r.sync.meta} connected={r.meta.connected} waiting="waiting for access token" />
+          <SyncPill name="Meta" info={r.sync.meta} connected={m.connected} waiting="waiting for access token" />
           <SyncPill name="Klaviyo" info={r.sync.klaviyo} connected={r.klaviyo.connected} />
         </div>
-        {coverageGap && (
+        {shopifyBlocked && (
           <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-2 text-sm text-[#93370d]">
-            Shopify orders are available from {prettyDay(r.shopifyEarliest!, true)} onward (the app can read the last 60 days of orders), so earlier days show no revenue.
+            Shopify revenue is not in yet. Shopify still needs to allow the app to read orders (Protected customer data, Level 1). It fills in automatically once allowed.
+          </p>
+        )}
+        {coverageGap && !shopifyBlocked && (
+          <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-2 text-sm text-[#93370d]">
+            Shopify orders are available from {prettyDay(r.shopifyEarliest!, true)} onward (the app can read the last 60 days), so earlier days show no revenue.
           </p>
         )}
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Total revenue" value={money(k.revenue)} sub={`Shopify · ${count(k.orders)} orders`} hint="Shopify total sales after discounts, returns and refunds, incl. shipping and tax" />
-          <Kpi label="Amount spent" value={metaWaiting ? "–" : money(k.spend)} sub={metaWaiting ? "Waiting for Meta access" : "Meta · LLC + Local"} tone={metaWaiting ? "muted" : undefined} />
-          <Kpi
-            label="Blended ROAS"
-            value={metaWaiting ? "–" : ratio(k.roas)}
-            sub={metaWaiting ? "Needs Meta spend" : `Meta-reported ROAS ${ratio(k.metaRoas)}`}
+        {/* 1. At a glance */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <HeroTile label="Revenue (Shopify)" value={money(k.revenue)} sub={`${count(k.orders)} orders · AOV ${money(k.aov, true)}`} />
+          <HeroTile
+            label="Ad spend"
+            value={metaWaiting && !otherAdSpend ? "–" : money(k.marketingSpend)}
+            sub={otherAdSpend > 0 ? `Meta ${money(k.spend)} + other ads ${money(otherAdSpend)}` : "Meta · LLC + Local"}
             tone={metaWaiting ? "muted" : undefined}
-            hint="Total Shopify revenue ÷ total Meta spend"
           />
-          <Kpi label="Net profit" value={money(k.netProfit)} sub={`${pct(k.netMarginPct)} of net revenue${metaWaiting ? " · ad spend not in yet" : ""}`} tone={k.netProfit >= 0 ? "good" : "bad"} />
+          <HeroTile label="MER" value={ratio(k.mer)} sub="Shopify revenue ÷ total ad spend" tone={k.mer == null ? "muted" : undefined} />
+          <HeroTile label="Net profit" value={money(k.netProfit)} sub={`${pct(k.netMarginPct)} net margin`} tone={k.netProfit >= 0 ? "good" : "bad"} />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Avg order value" value={money(k.aov, true)} sub={`Net revenue ${money(k.netRevenue)}`} />
-          <Kpi label="New customers" value={count(k.newCustomers)} sub={`${money(k.newCustomerRevenue)} revenue · CAC ${k.cac ? money(k.cac, true) : "–"}`} />
-          <Kpi label="Klaviyo attributed" value={money(r.klaviyo.attributed)} sub={`${pct(r.klaviyo.shareOfShopify)} of Shopify revenue`} />
-          <Kpi label="Gross margin" value={pct(r.pl.grossMarginPct)} sub={`Gross profit ${money(r.pl.grossProfit)}`} />
+          <Kpi label="Gross profit" value={money(r.pl.grossProfit)} sub={`${pct(r.pl.grossMarginPct)} gross margin`} />
+          <Kpi label="Total costs" value={money(k.totalCosts)} sub="Product, fees, shipping, ads, expenses" />
+          <Kpi label="New customers" value={count(k.newCustomers)} sub={`${money(k.newCustomerRevenue)} · CAC ${k.cac ? money(k.cac, true) : "–"}`} />
+          <Kpi label="Returning customers" value={count(k.returningCustomers)} sub={`${money(k.returningRevenue)} revenue`} />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Revenue by day" subtitle="Shopify total sales">
-            <BarChart label="Revenue by day" data={r.daily.map((d) => ({ date: d.date, value: d.revenue, note: `${d.orders} orders` }))} />
+        <div className="grid gap-4 lg:grid-cols-5">
+          <Card title="Revenue by channel" subtitle="Shopify sales channel each order came through" className="lg:col-span-2">
+            <BarList rows={r.channels} total={k.revenue} />
           </Card>
-          <Card title="Net profit by day" subtitle={metaWaiting ? "After costs and expenses · ad spend added once Meta is connected" : "After costs, ad spend and expenses"}>
-            <BarChart label="Net profit by day" data={r.daily.map((d) => ({ date: d.date, value: d.net }))} color="var(--accent-deep)" />
+          <Card title="Revenue by day" subtitle="Shopify total sales" className="lg:col-span-3">
+            <BarChart label="Revenue by day" data={r.daily.map((d) => ({ date: d.date, value: d.revenue, note: `${d.orders} orders · Meta spend ${money(d.spend)}` }))} />
           </Card>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card
-            title="Profit & loss"
-            subtitle="For the selected range"
-            action={
-              <Link href="/costs" className="text-sm font-medium text-brand hover:underline">
-                Edit costs
-              </Link>
-            }
-          >
-            <PlRow label="Total revenue" value={r.pl.revenue} />
+        {/* 2. P&L */}
+        <SectionTitle
+          title="Profit & loss"
+          sub="Real net profit for the selected range"
+          action={
+            <Link href="/costs" className="text-sm font-medium text-brand hover:underline">
+              Edit margins, fees &amp; expenses
+            </Link>
+          }
+        />
+        <div className="grid gap-4 lg:grid-cols-5">
+          <Card className="lg:col-span-2">
+            <PlRow label="Revenue (Shopify)" value={r.pl.revenue} />
             <PlRow label="Tax collected" value={r.pl.tax} minus />
             <PlRow label="Net revenue" value={r.pl.netRevenue} strong />
             <PlRow
@@ -150,63 +186,102 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <PlRow label="Gross profit" value={r.pl.grossProfit} strong />
             <PlRow label="Payment fees" value={r.pl.paymentFees} minus note={`${r.pl.costs.paymentFeePct}% + $${r.pl.costs.paymentFeeFixed.toFixed(2)}`} />
             <PlRow label="Shipping & packaging" value={r.pl.fulfilment} minus />
-            <PlRow label="Ad spend (Meta)" value={r.pl.adSpend} minus note={metaWaiting ? "waiting for Meta" : undefined} />
+            <PlRow label="Meta ad spend" value={r.pl.adSpend} minus note={metaWaiting ? "waiting for Meta" : undefined} />
             {r.pl.expenseLines.map((e) => (
-              <PlRow key={e.name} label={e.name} value={e.amount} minus note={e.kind === "monthly" ? "monthly, pro-rated" : "one-time"} />
+              <PlRow key={e.name + e.category} label={e.name} value={e.amount} minus note={`${e.category} · ${e.kind === "monthly" ? "monthly, pro-rated" : "one-time"}`} />
             ))}
-            {!r.pl.expenseLines.length && <PlRow label="Other expenses" value={0} minus note="none added" />}
+            {!r.pl.expenseLines.length && <PlRow label="Other expenses" value={0} minus note="none added yet" />}
             <PlRow label="Net profit" value={r.pl.netProfit} strong />
             <div className="flex justify-between text-sm text-ink-3">
               <span>Net margin</span>
               <span className="tabular-nums">{pct(r.pl.netMarginPct)}</span>
             </div>
           </Card>
-          <Card title="Revenue by channel" subtitle="Where the order was placed (Shopify sales channel)">
-            <BarList rows={r.channels} total={k.revenue} />
-          </Card>
-          <Card title="Revenue by source" subtitle="Customer's last visit before ordering (Shopify)">
-            <BarList rows={r.sources} total={k.revenue} />
-          </Card>
+          <div className="space-y-4 lg:col-span-3">
+            <Card title="Net profit by day" subtitle="After product cost, fees, shipping, ad spend and expenses">
+              <BarChart label="Net profit by day" data={r.daily.map((d) => ({ date: d.date, value: d.net }))} color="var(--accent-deep)" />
+            </Card>
+            <Card title="Add an expense" subtitle="Monthly costs (team, software, rent) or one-off costs. They show up in the P&L straight away.">
+              <ExpenseForm inputClass={inputCls} backUrl={backUrl} compact />
+            </Card>
+          </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card title="Revenue by campaign (UTM)" subtitle="Shopify orders whose last visit had a UTM campaign" className="lg:col-span-2">
+        {/* 3. Shopify detail */}
+        <SectionTitle title="Shopify revenue detail" sub="Where revenue came from, based on each customer's last visit before ordering" />
+        <div className="grid gap-4 lg:grid-cols-5">
+          <Card title="Revenue by source" className="lg:col-span-2">
+            <BarList rows={r.sources} total={k.revenue} />
+          </Card>
+          <Card title="Revenue by UTM campaign" subtitle="Orders whose last visit carried a UTM campaign tag" className="lg:col-span-3">
             <Table
               head={["Campaign", "Source / medium", "Orders", "Revenue"]}
               align={["l", "l", "r", "r"]}
-              rows={r.utmCampaigns.slice(0, 15).map((c) => [c.name, c.source || "–", c.orders, money(c.revenue, true)])}
+              rows={r.utmCampaigns.slice(0, 12).map((c) => [c.name, c.source || "–", c.orders, money(c.revenue, true)])}
               empty="No UTM-tagged orders in this range"
             />
           </Card>
-          <Card title="Platform-reported revenue" subtitle="What each platform claims. These overlap with Shopify revenue.">
-            <Table
-              head={["Source", "Revenue", "Orders"]}
-              rows={[
-                ["Shopify (actual)", money(k.revenue), count(k.orders)],
-                ["Meta ads", metaWaiting ? "waiting" : money(r.meta.purchaseValue), metaWaiting ? "–" : count(r.meta.purchases)],
-                ["Klaviyo flows", money(r.klaviyo.flowsRevenue), "–"],
-                ["Klaviyo campaigns", money(r.klaviyo.campaignsRevenue), "–"],
-              ]}
-            />
-            <div className="mt-4">
-              <Table head={["Meta ad account", "Spend"]} rows={r.meta.accounts.map((a) => [ACCOUNT_NAMES[a.id] ?? a.id, metaWaiting ? "–" : money(a.spend, true)])} />
-              {!metaWaiting && (
-                <p className="mt-2 text-xs text-ink-3">
-                  {count(r.meta.impressions)} impressions · {count(r.meta.clicks)} clicks · CTR {pct(r.meta.ctr, 2)} · CPC {r.meta.cpc ? money(r.meta.cpc, true) : "–"}
-                </p>
-              )}
-            </div>
-          </Card>
         </div>
 
-        <div className="pt-4">
-          <h2 className="text-xl font-semibold">Klaviyo</h2>
-          <p className="mt-1 text-sm text-ink-3">Email performance and the Shopify revenue Klaviyo attributes to it, using Klaviyo&apos;s attribution window.</p>
-        </div>
+        {/* 4. Meta */}
+        <SectionTitle title="Meta ads" sub={`The Posh Vault LLC + The Posh Vault - Local · numbers as Meta reports them${r.sync.meta.lastSuccessAt ? ` · synced ${ago(r.sync.meta.lastSuccessAt)}` : ""}`} />
+        {metaWaiting ? (
+          <p className="text-sm text-ink-3">Waiting for the Meta access token.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+              <Kpi label="Spend" value={money(m.totals.spend)} />
+              <Kpi label="Purchases (Meta)" value={count(m.totals.purchases)} sub={`${money(m.totals.purchaseValue)} value`} />
+              <Kpi label="ROAS (Meta)" value={ratio(m.totals.roas)} sub={`MER ${ratio(k.mer)}`} />
+              <Kpi label="Cost per purchase" value={m.totals.cpa ? money(m.totals.cpa, true) : "–"} />
+              <Kpi label="CPM" value={m.totals.cpm ? money(m.totals.cpm, true) : "–"} sub={`${count(m.totals.impressions)} impressions`} />
+              <Kpi label="CTR" value={pct(m.totals.ctr, 2)} sub={`CPC ${m.totals.cpc ? money(m.totals.cpc, true) : "–"} · ${count(m.totals.clicks)} clicks`} />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-5">
+              <Card title="Spend by day" className="lg:col-span-2">
+                <BarChart label="Meta spend by day" data={r.daily.map((d) => ({ date: d.date, value: d.spend }))} color="var(--brand-700)" />
+              </Card>
+              <Card title="By ad account" className="lg:col-span-3">
+                <Table
+                  head={["Account", "Spend", "Purchases", "Value", "ROAS", "CPA", "CTR"]}
+                  rows={m.accounts.map((a) => [
+                    ACCOUNT_NAMES[a.id] ?? a.id,
+                    money(a.spend, true),
+                    count(a.purchases),
+                    money(a.purchaseValue),
+                    ratio(a.roas),
+                    a.cpa ? money(a.cpa, true) : "–",
+                    pct(a.ctr, 2),
+                  ])}
+                />
+              </Card>
+            </div>
+            <Card title="Campaigns" subtitle="Sorted by spend in the selected range">
+              <Table
+                head={["Campaign", "Account", "Spend", "Purchases", "Value", "ROAS", "CPA", "CPM", "CTR"]}
+                rows={m.campaigns.slice(0, 20).map((c) => [
+                  c.name,
+                  ACCOUNT_NAMES[c.accountId]?.replace("The Posh Vault", "").replace(/^ -? ?/, "") || c.accountId,
+                  money(c.spend, true),
+                  count(c.purchases),
+                  money(c.purchaseValue),
+                  ratio(c.roas),
+                  c.cpa ? money(c.cpa, true) : "–",
+                  c.cpm ? money(c.cpm, true) : "–",
+                  pct(c.ctr, 2),
+                ])}
+                empty={r.sync.metaCampaigns.lastSuccessAt ? "No campaign spend in this range" : "Campaigns are loading"}
+              />
+            </Card>
+          </>
+        )}
+
+        {/* 5. Klaviyo */}
+        <SectionTitle title="Klaviyo email" sub="Shopify revenue Klaviyo attributes to emails (Klaviyo's attribution window, so it overlaps with the numbers above)" />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Attributed revenue" value={money(r.klaviyo.attributed)} sub={`${count(r.klaviyo.attributedOrders)} orders · ${pct(r.klaviyo.shareOfShopify)} of Shopify`} />
-          <Kpi label="Flows revenue" value={money(r.klaviyo.flowsRevenue)} sub={`${r.klaviyo.liveFlows} live flows`} />
-          <Kpi label="Campaigns revenue" value={money(r.klaviyo.campaignsRevenue)} sub={`${r.klaviyo.campaigns.filter((c) => c.sendTime && c.sendTime.slice(0, 10) >= r.from).length} campaigns sent in range`} />
+          <Kpi label="Attributed revenue" value={money(r.klaviyo.attributed)} sub={`${pct(r.klaviyo.shareOfShopify)} of Shopify revenue`} />
+          <Kpi label="Flows" value={money(r.klaviyo.flowsRevenue)} sub={`${r.klaviyo.liveFlows} live flows`} />
+          <Kpi label="Campaigns" value={money(r.klaviyo.campaignsRevenue)} sub={`${r.klaviyo.campaigns.filter((c) => c.sendTime && c.sendTime.slice(0, 10) >= r.from).length} sent in range`} />
           <Kpi
             label="Email list"
             value={r.klaviyo.lists[0]?.count != null ? count(r.klaviyo.lists[0].count) : "–"}
@@ -214,10 +289,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           />
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Top campaigns" subtitle="Revenue in the selected range · recipients, opens and clicks over the campaign's life">
+          <Card title="Top campaigns" subtitle="Revenue in range · recipients, open and click rates over the campaign's life">
             <Table
               head={["Campaign", "Sent", "Recipients", "Open", "Click", "Revenue"]}
-              rows={r.klaviyo.campaigns.slice(0, 15).map((c) => [
+              rows={r.klaviyo.campaigns.slice(0, 10).map((c) => [
                 <span key="n" title={c.subject ?? undefined}>
                   {c.name}
                 </span>,
@@ -230,10 +305,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               empty="No campaigns sent or earning in this range"
             />
           </Card>
-          <Card title="Flows" subtitle="Revenue in the selected range · email stats from the last 30 days">
+          <Card title="Flows" subtitle="Revenue in range · email stats from the last 30 days">
             <Table
               head={["Flow", "Recipients", "Open", "Click", "Revenue"]}
-              rows={r.klaviyo.flows.slice(0, 20).map((f) => [
+              rows={r.klaviyo.flows.slice(0, 10).map((f) => [
                 <span key="n">
                   {f.name}
                   {f.status && f.status !== "live" && <span className="ml-1.5 text-xs text-ink-3">({f.status})</span>}
@@ -247,18 +322,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             />
           </Card>
         </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-1" title="Klaviyo attributed revenue by day" subtitle="Flows + campaigns (hover for the split)">
-            <BarChart
-              label="Klaviyo attributed revenue by day"
-              data={r.klaviyo.daily.map((d) => ({ date: d.date, value: d.flows + d.campaigns, note: `Flows ${money(d.flows)} · Campaigns ${money(d.campaigns)}` }))}
-              color="var(--brand-700)"
-            />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="Lists" subtitle={`Profiles per list · updated ${ago(r.sync.klaviyoLists.lastSuccessAt)}`}>
+            <Table head={["List", "Profiles"]} rows={r.klaviyo.lists.slice(0, 10).map((l) => [l.name, count(l.count)])} empty="Lists are loading (the first load takes a few minutes)" />
           </Card>
-          <Card title="Lists" className="lg:col-span-1" subtitle={`Profiles per list · updated ${ago(r.sync.klaviyoLists.lastSuccessAt)}`}>
-            <Table head={["List", "Profiles"]} rows={r.klaviyo.lists.slice(0, 12).map((l) => [l.name, count(l.count)])} empty="Lists are loading (the first load takes a few minutes)" />
-          </Card>
-          <Card title="Engaged profiles (segments)" subtitle="Engaged, active, opener and clicker segments first, then the largest others">
+          <Card title="Engaged profiles" subtitle="Engaged, active, opener and clicker segments first">
             <Table head={["Segment", "Profiles"]} rows={segmentRows.map((s) => [s.name, count(s.count)])} empty="Segments are loading" />
           </Card>
         </div>

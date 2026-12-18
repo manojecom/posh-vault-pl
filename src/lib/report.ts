@@ -40,7 +40,7 @@ export async function getReport(from: string, to: string) {
   const end = startOfDay(addDays(to, 1));
   const days = daysInRange(from, to);
 
-  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest] = await Promise.all([
+  const [orders, costs, expenses, metaRows, kAttr, snaps, syncs, earliest, campRows] = await Promise.all([
     db.shopifyOrder.findMany({ where: { processedAt: { gte: start, lt: end }, test: false, cancelledAt: null } }),
     getCosts(),
     getExpenses(),
@@ -49,6 +49,7 @@ export async function getReport(from: string, to: string) {
     db.klaviyoSnapshot.findMany(),
     db.syncState.findMany(),
     db.shopifyOrder.findFirst({ orderBy: { processedAt: "asc" }, select: { processedAt: true } }),
+    db.metaCampaignDaily.findMany({ where: { date: { gte: from, lte: to } } }),
   ]);
 
   // ---- Shopify
@@ -102,7 +103,9 @@ export async function getReport(from: string, to: string) {
   // ---- Meta
   const accounts = metaAdAccountIds();
   let spend = 0, metaPurchaseValue = 0, metaPurchases = 0, impressions = 0, clicks = 0;
-  const spendByAccount = new Map<string, number>();
+  type MetaAgg = { spend: number; impressions: number; clicks: number; purchases: number; value: number };
+  const blank = (): MetaAgg => ({ spend: 0, impressions: 0, clicks: 0, purchases: 0, value: 0 });
+  const byAccount = new Map<string, MetaAgg>();
   for (const m of metaRows) {
     const s = Number(m.spend);
     spend += s;
@@ -110,10 +113,39 @@ export async function getReport(from: string, to: string) {
     metaPurchases += m.purchases;
     impressions += m.impressions;
     clicks += m.clicks;
-    spendByAccount.set(m.accountId, (spendByAccount.get(m.accountId) ?? 0) + s);
+    const a = byAccount.get(m.accountId) ?? blank();
+    a.spend += s;
+    a.impressions += m.impressions;
+    a.clicks += m.clicks;
+    a.purchases += m.purchases;
+    a.value += Number(m.purchaseValue);
+    byAccount.set(m.accountId, a);
     const d = daily.get(m.date);
     if (d) d.spend += s;
   }
+  const byCampaignMeta = new Map<string, MetaAgg & { name: string; accountId: string }>();
+  for (const c of campRows) {
+    const a = byCampaignMeta.get(c.campaignId) ?? { ...blank(), name: c.name, accountId: c.accountId };
+    a.spend += Number(c.spend);
+    a.impressions += c.impressions;
+    a.clicks += c.clicks;
+    a.purchases += c.purchases;
+    a.value += Number(c.purchaseValue);
+    a.name = c.name;
+    byCampaignMeta.set(c.campaignId, a);
+  }
+  const metaStats = (a: MetaAgg) => ({
+    spend: r2(a.spend),
+    impressions: a.impressions,
+    clicks: a.clicks,
+    purchases: a.purchases,
+    purchaseValue: r2(a.value),
+    roas: a.spend > 0 ? a.value / a.spend : null,
+    cpa: a.purchases > 0 ? a.spend / a.purchases : null,
+    cpm: a.impressions > 0 ? (a.spend / a.impressions) * 1000 : null,
+    ctr: a.impressions > 0 ? (a.clicks / a.impressions) * 100 : null,
+    cpc: a.clicks > 0 ? a.spend / a.clicks : null,
+  });
   const metaConnected = !!process.env.META_ACCESS_TOKEN;
 
   // ---- costs
@@ -124,7 +156,7 @@ export async function getReport(from: string, to: string) {
     .map((e) => {
       const amount = days.reduce((acc, d) => acc + expenseForDay(e, d), 0);
       otherExpenses += amount;
-      return { name: e.name, kind: e.kind, amount: r2(amount) };
+      return { name: e.name, category: e.category, kind: e.kind, amount: r2(amount) };
     })
     .filter((e) => e.amount > 0);
   const grossProfit = netRevenue - cogs;
@@ -224,6 +256,14 @@ export async function getReport(from: string, to: string) {
       netMarginPct: netRevenue > 0 ? (netProfit / netRevenue) * 100 : null,
       newCustomers,
       newCustomerRevenue: r2(newCustomerRevenue),
+      returningCustomers: orderCount - newCustomers,
+      returningRevenue: r2(revenue - newCustomerRevenue),
+      marketingSpend: r2(spend + expenseLines.filter((e) => e.category === "Other ad spend").reduce((a, e) => a + e.amount, 0)),
+      mer: (() => {
+        const m = spend + expenseLines.filter((e) => e.category === "Other ad spend").reduce((a, e) => a + e.amount, 0);
+        return m > 0 ? revenue / m : null;
+      })(),
+      totalCosts: r2(cogs + paymentFees + fulfilment + spend + otherExpenses),
       cac: spend > 0 && newCustomers > 0 ? spend / newCustomers : null,
     },
     pl: {
@@ -251,7 +291,12 @@ export async function getReport(from: string, to: string) {
     utmCampaigns: [...byCampaign.entries()].map(([name, b]) => ({ name, source: b.source, revenue: r2(b.revenue), orders: b.orders })).sort((a, b) => b.revenue - a.revenue),
     meta: {
       connected: metaConnected,
-      accounts: accounts.map((id) => ({ id, spend: r2(spendByAccount.get(id) ?? 0) })),
+      accounts: accounts.map((id) => ({ id, ...metaStats(byAccount.get(id) ?? blank()) })),
+      totals: metaStats({ spend, impressions, clicks, purchases: metaPurchases, value: metaPurchaseValue }),
+      campaigns: [...byCampaignMeta.entries()]
+        .map(([id, a]) => ({ id, name: a.name, accountId: a.accountId, ...metaStats(a) }))
+        .filter((c) => c.spend > 0 || c.purchases > 0)
+        .sort((a, b) => b.spend - a.spend),
       spend: r2(spend),
       purchaseValue: r2(metaPurchaseValue),
       purchases: metaPurchases,
@@ -276,7 +321,7 @@ export async function getReport(from: string, to: string) {
       engaged,
       liveFlows: flows.filter((f) => f.status === "live" && !f.archived).length,
     },
-    sync: { shopify: syncInfo("shopify"), meta: syncInfo("meta"), klaviyo: syncInfo("klaviyo"), klaviyoLists: syncInfo("klaviyo_lists"), klaviyoReports: syncInfo("klaviyo_reports") },
+    sync: { shopify: syncInfo("shopify"), meta: syncInfo("meta"), metaCampaigns: syncInfo("meta_campaigns"), klaviyo: syncInfo("klaviyo"), klaviyoLists: syncInfo("klaviyo_lists"), klaviyoReports: syncInfo("klaviyo_reports") },
   };
 }
 

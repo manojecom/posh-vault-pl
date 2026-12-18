@@ -26,13 +26,14 @@ export async function getCosts(): Promise<Costs> {
   };
 }
 
-export type ExpenseRow = { id: string; name: string; amount: number; kind: "monthly" | "one_time"; date: string | null; startDate: string | null; endDate: string | null };
+export type ExpenseRow = { id: string; name: string; category: string; amount: number; kind: "monthly" | "one_time"; date: string | null; startDate: string | null; endDate: string | null };
 
 export async function getExpenses(): Promise<ExpenseRow[]> {
   const rows = await db.expense.findMany({ orderBy: { createdAt: "asc" } });
   return rows.map((e) => ({
     id: e.id,
     name: e.name,
+    category: e.category,
     amount: Number(e.amount),
     kind: e.kind === "one_time" ? "one_time" : "monthly",
     date: e.date,
@@ -48,3 +49,13 @@ export function expenseForDay(e: ExpenseRow, ymd: string) {
   if (e.endDate && ymd > e.endDate) return 0;
   return (e.amount * 12) / 365;
 }
+
+export const EXPENSE_CATEGORIES = [
+  "Other ad spend",
+  "Team & salaries",
+  "Agency & freelancers",
+  "Software & apps",
+  "Rent & utilities",
+  "Shipping & logistics",
+  "Other",
+] as const;
