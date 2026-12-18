@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import AddEmailForm from "./AddEmailForm";
 import { removeApprovedEmail } from "@/app/actions";
-import { adminEmail, requireAdmin } from "@/lib/auth";
+import { adminEmails, isAdminEmail, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -26,12 +26,14 @@ export default async function AdminPage() {
           <AddEmailForm />
         </div>
         <ul className="mt-8 divide-y divide-neutral-800 rounded-xl border border-neutral-800">
-          <li className="flex items-center justify-between px-4 py-3">
-            <span>{adminEmail()}</span>
-            <span className="text-xs text-amber-400">Admin</span>
-          </li>
+          {adminEmails().map((e) => (
+            <li key={e} className="flex items-center justify-between px-4 py-3">
+              <span>{e}</span>
+              <span className="text-xs text-amber-400">Admin</span>
+            </li>
+          ))}
           {approved
-            .filter((a) => a.email !== adminEmail())
+            .filter((a) => !isAdminEmail(a.email))
             .map((a) => (
               <li key={a.id} className="flex items-center justify-between px-4 py-3">
                 <div>

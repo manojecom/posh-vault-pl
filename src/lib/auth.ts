@@ -8,8 +8,13 @@ export function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
-export function adminEmail() {
-  return normalizeEmail(process.env.ADMIN_EMAIL ?? "");
+/** ADMIN_EMAIL can hold one or more emails, separated by commas. */
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAIL ?? "").split(",").map(normalizeEmail).filter(Boolean);
+}
+
+export function isAdminEmail(email: string) {
+  return adminEmails().includes(normalizeEmail(email));
 }
 
 export async function getSession() {
@@ -19,7 +24,10 @@ export async function getSession() {
   // Make sure the user still exists (e.g. not removed by an admin).
   const user = await db.user.findUnique({ where: { id: session.userId } });
   if (!user) return null;
-  return { ...session, role: user.role };
+  // Keep the admin role in sync with ADMIN_EMAIL.
+  const role = isAdminEmail(user.email) ? "ADMIN" : user.role;
+  if (role !== user.role) await db.user.update({ where: { id: user.id }, data: { role } });
+  return { ...session, role };
 }
 
 export async function requireUser() {
@@ -36,7 +44,7 @@ export async function requireAdmin() {
 
 export async function isEmailApproved(email: string) {
   const e = normalizeEmail(email);
-  if (e && e === adminEmail()) return true;
+  if (e && isAdminEmail(e)) return true;
   const row = await db.approvedEmail.findUnique({ where: { email: e } });
   return !!row;
 }

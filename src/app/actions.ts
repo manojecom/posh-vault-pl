@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { adminEmail, isEmailApproved, normalizeEmail, requireAdmin } from "@/lib/auth";
+import { isAdminEmail, isEmailApproved, normalizeEmail, requireAdmin } from "@/lib/auth";
 import { SESSION_COOKIE, createSessionToken, sessionCookieOptions } from "@/lib/session";
 
 export type FormState = { error?: string; ok?: string; email?: string; name?: string } | undefined;
@@ -41,7 +41,7 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     return { ...keep, error: "An account with this email already exists. Please log in." };
   }
 
-  const role = email === adminEmail() ? "ADMIN" : "USER";
+  const role = isAdminEmail(email) ? "ADMIN" : "USER";
   const user = await db.user.create({
     data: { email, name, role, passwordHash: await bcrypt.hash(password, 12) },
   });
@@ -81,7 +81,7 @@ export async function addApprovedEmail(_: FormState, formData: FormData): Promis
 export async function removeApprovedEmail(formData: FormData) {
   await requireAdmin();
   const email = normalizeEmail(String(formData.get("email") ?? ""));
-  if (!email || email === adminEmail()) return;
+  if (!email || isAdminEmail(email)) return;
   await db.approvedEmail.deleteMany({ where: { email } });
   // Removing approval also removes the account, so access stops immediately.
   await db.user.deleteMany({ where: { email, role: "USER" } });
