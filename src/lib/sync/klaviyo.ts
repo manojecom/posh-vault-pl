@@ -167,12 +167,15 @@ async function profileCount(kind: "lists" | "segments", id: string) {
 const ENGAGED = /engag|active|opener|clicker|vip|subscriber/i;
 
 async function syncAudiences() {
+  console.log("[sync:klaviyo_lists] started");
   const lists = await kvAll("lists?fields[list]=name,created,updated", 20);
+  console.log(`[sync:klaviyo_lists] ${lists.data.length} lists found, fetching counts`);
   const listRows = [] as { id: string; name: string; count: number | null; created: string | null }[];
   for (const l of lists.data.slice(0, 25)) {
     listRows.push({ id: l.id, name: l.attributes?.name, count: await profileCount("lists", l.id), created: l.attributes?.created ?? null });
   }
   await saveSnapshot("lists", listRows);
+  console.log(`[sync:klaviyo_lists] ${listRows.length} lists saved`);
   const segs = await kvAll("segments?fields[segment]=name,created,updated,is_active", 20);
   const active = segs.data.filter((s) => s.attributes?.is_active !== false);
   active.sort((a, b) => Number(ENGAGED.test(b.attributes?.name ?? "")) - Number(ENGAGED.test(a.attributes?.name ?? "")));
@@ -181,6 +184,7 @@ async function syncAudiences() {
     segRows.push({ id: sg.id, name: sg.attributes?.name, count: await profileCount("segments", sg.id), active: true });
   }
   await saveSnapshot("segments", segRows);
+  console.log(`[sync:klaviyo_lists] ${segRows.length} segments saved`);
 }
 
 const REPORT_STATS = ["recipients", "delivered", "opens_unique", "open_rate", "clicks_unique", "click_rate", "conversions", "conversion_value", "unsubscribes"];
