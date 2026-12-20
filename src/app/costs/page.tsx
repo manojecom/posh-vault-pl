@@ -2,7 +2,7 @@ import Link from "next/link";
 import Header from "@/components/Header";
 import { Card } from "@/components/dash/ui";
 import { requireUser } from "@/lib/auth";
-import { getCosts, getExpenses, type ExpenseRow } from "@/lib/costs";
+import { FEE_DEFAULTS, getCosts, getExpenses, type ExpenseRow } from "@/lib/costs";
 import { money, prettyDay } from "@/lib/format";
 import { deleteExpense, saveCosts } from "./actions";
 import ExpenseForm from "./ExpenseKind";
@@ -11,15 +11,23 @@ export const dynamic = "force-dynamic";
 
 const input = "mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none";
 
-function Field({ label, name, value, suffix, help }: { label: string; name: string; value: number; suffix?: string; help?: string }) {
+function FeeField({ label, name, value, isDefault, def, suffix, help }: { label: string; name: string; value: number; isDefault: boolean; def: number; suffix: string; help: string }) {
+  const defText = suffix === "%" ? `${def}%` : `$${def.toFixed(2)}`;
   return (
     <label className="block text-sm">
-      <span className="font-medium text-ink">{label}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="font-medium text-ink">{label}</span>
+        {isDefault ? (
+          <span className="rounded-full bg-[#fef6e7] px-2 py-0.5 text-xs font-medium text-[#93370d]">Default {defText}</span>
+        ) : (
+          <span className="rounded-full bg-[#ecfdf3] px-2 py-0.5 text-xs font-medium text-[#067647]">Your value</span>
+        )}
+      </span>
       <div className="relative">
-        <input name={name} defaultValue={value} inputMode="decimal" className={input} />
-        {suffix && <span className="pointer-events-none absolute right-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">{suffix}</span>}
+        <input name={name} defaultValue={isDefault ? "" : value} placeholder={`${def} (default)`} inputMode="decimal" className={input} />
+        <span className="pointer-events-none absolute right-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">{suffix}</span>
       </div>
-      {help && <span className="mt-1 block text-xs text-ink-3">{help}</span>}
+      <span className="mt-1 block text-xs text-ink-3">{help}</span>
     </label>
   );
 }
@@ -57,32 +65,44 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       missing: `Estimated with the blended margin below (now ${c.fallbackMarginPct}%)`,
       shows: "P&L: Cost of goods, split “From Shopify” / “Estimated”",
     },
-    { item: "Payment fees", from: "Your rate below", missing: "Shopify default 2.9% + $0.30", shows: "P&L: Payment fees" },
-    { item: "Shipping & packaging", from: "Your cost per order below", missing: "$0 (not counted)", shows: "P&L: Shipping & packaging" },
-    { item: "Other running costs", from: "Extra expenses tab", missing: "Not counted", shows: "P&L: one line each, above Net profit" },
+    { item: "Payment fees", from: "Your rate below", missing: "Default 2.9% + $0.30 (badge says “Default”)", shows: "P&L: Payment fees" },
+    { item: "Shipping & packaging", from: "Your cost per order below", missing: "Default $0, not counted", shows: "P&L: Shipping & packaging" },
+    { item: "Other running costs", from: "Step 2: Extra expenses", missing: "Not counted", shows: "P&L: one line each, above Net profit" },
   ];
-
-  const tabClass = (t: string) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium ${tab === t ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`;
 
   return (
     <div className="min-h-screen bg-bg text-ink">
       <Header email={session.email} isAdmin={session.role === "ADMIN"} />
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold">Costs &amp; expenses</h1>
-            <p className="mt-1 text-sm text-ink-3">Used by the dashboard to turn revenue into net profit.</p>
-          </div>
-          <nav className="flex gap-1 rounded-lg bg-mist p-1" aria-label="Costs sections">
-            <Link href="/costs" className={tabClass("costs")}>
-              Product costs &amp; fees
-            </Link>
-            <Link href="/costs?tab=expenses" className={tabClass("expenses")}>
-              Extra expenses{expenses.length ? ` (${expenses.length})` : ""}
-            </Link>
-          </nav>
+        <div>
+          <h1 className="text-2xl font-semibold">Costs &amp; expenses</h1>
+          <p className="mt-1 text-sm text-ink-3">Two steps. Both feed the P&amp;L on the dashboard and turn revenue into net profit.</p>
         </div>
+        <nav className="grid gap-3 sm:grid-cols-2" aria-label="Costs sections">
+          {[
+            { key: "costs", href: "/costs", step: "1", title: "Product costs & fees", body: `Margins and per-order fees. Blended margin ${c.fallbackMarginPct}%.` },
+            {
+              key: "expenses",
+              href: "/costs?tab=expenses",
+              step: "2",
+              title: "Extra expenses",
+              body: expenses.length ? `${expenses.length} added: team, apps, authentication, other ads…` : "None added yet. Add team, apps, authentication per bag, other ads…",
+            },
+          ].map((t) => (
+            <Link
+              key={t.key}
+              href={t.href}
+              aria-current={tab === t.key ? "page" : undefined}
+              className={`flex gap-3 rounded-xl border-2 p-4 transition ${tab === t.key ? "border-brand bg-surface shadow-sm" : "border-line bg-surface/60 hover:border-brand/50"}`}
+            >
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${tab === t.key ? "bg-brand text-white" : "bg-mist text-brand"}`}>{t.step}</span>
+              <span>
+                <span className="block font-semibold text-ink">{t.title}</span>
+                <span className="block text-xs text-ink-3">{t.body}</span>
+              </span>
+            </Link>
+          ))}
+        </nav>
 
         {sp.saved && <p className="rounded-lg border border-[#abefc6] bg-[#ecfdf3] px-4 py-2 text-sm text-[#067647]">Saved. The dashboard uses it right away.</p>}
         {sp.error && (
@@ -168,17 +188,17 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 <p className="mt-2 text-xs text-ink-3">Shopify doesn&apos;t mark which model a bag is, so the three margins are averaged by their share of sales. Equal shares = simple average.</p>
               </Card>
 
-              <Card title="Fees per order">
+              <Card title="Fees per order" subtitle="Leave a box empty to use the default. The badge shows which one the dashboard is using.">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Payment fee" name="paymentFeePct" value={c.paymentFeePct} suffix="%" help="Of total sales" />
-                  <Field label="Fixed fee" name="paymentFeeFixed" value={c.paymentFeeFixed} suffix="$" help="Per order" />
-                  <Field label="Shipping you pay" name="shippingCostPerOrder" value={c.shippingCostPerOrder} suffix="$" help="Per order, carrier cost" />
-                  <Field label="Packaging" name="packagingPerOrder" value={c.packagingPerOrder} suffix="$" help="Per order" />
+                  <FeeField label="Payment fee" name="paymentFeePct" value={c.paymentFeePct} isDefault={c.feeIsDefault.paymentFeePct} def={FEE_DEFAULTS.paymentFeePct} suffix="%" help="Of total sales" />
+                  <FeeField label="Fixed fee" name="paymentFeeFixed" value={c.paymentFeeFixed} isDefault={c.feeIsDefault.paymentFeeFixed} def={FEE_DEFAULTS.paymentFeeFixed} suffix="$" help="Per order" />
+                  <FeeField label="Shipping you pay" name="shippingCostPerOrder" value={c.shippingCostPerOrder} isDefault={c.feeIsDefault.shippingCostPerOrder} def={FEE_DEFAULTS.shippingCostPerOrder} suffix="$" help="Per order, carrier cost" />
+                  <FeeField label="Packaging" name="packagingPerOrder" value={c.packagingPerOrder} isDefault={c.feeIsDefault.packagingPerOrder} def={FEE_DEFAULTS.packagingPerOrder} suffix="$" help="Per order" />
                 </div>
               </Card>
 
               <div className="flex items-center gap-3">
-                <button className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save</button>
+                <button className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save step 1</button>
                 {c.updatedAt && (
                   <span className="text-xs text-ink-3">
                     Last saved {c.updatedAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" })}
@@ -187,6 +207,14 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 )}
               </div>
             </form>
+
+            <Link href="/costs?tab=expenses" className="flex items-center justify-between gap-4 rounded-xl border-2 border-dashed border-brand/40 bg-mist px-5 py-4 hover:border-brand">
+              <span>
+                <span className="block font-semibold text-ink">Next: add your extra expenses</span>
+                <span className="block text-sm text-ink-3">Team, apps, rent, authentication per bag, Google or TikTok ads. Each becomes a line in the P&amp;L.</span>
+              </span>
+              <span className="shrink-0 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">Go to step 2 →</span>
+            </Link>
           </>
         ) : (
           <>

@@ -15,9 +15,14 @@ export type Costs = {
   paymentFeeFixed: number;
   shippingCostPerOrder: number;
   packagingPerOrder: number;
+  /** Which fee fields still use the default because the client hasn't entered a value. */
+  feeIsDefault: Record<FeeField, boolean>;
   updatedBy: string | null;
   updatedAt: Date | null;
 };
+
+export const FEE_DEFAULTS = { paymentFeePct: 2.9, paymentFeeFixed: 0.3, shippingCostPerOrder: 0, packagingPerOrder: 0 } as const;
+export type FeeField = keyof typeof FEE_DEFAULTS;
 
 export async function getCosts(): Promise<Costs> {
   const row = await db.costSettings.findUnique({ where: { id: "default" } });
@@ -33,10 +38,16 @@ export async function getCosts(): Promise<Costs> {
     cogsMode: row?.cogsMode === "margin" ? "margin" : "shopify",
     fallbackMarginPct: blendedMargin(m),
     ...m,
-    paymentFeePct: Number(row?.paymentFeePct ?? 2.9),
-    paymentFeeFixed: Number(row?.paymentFeeFixed ?? 0.3),
-    shippingCostPerOrder: Number(row?.shippingCostPerOrder ?? 0),
-    packagingPerOrder: Number(row?.packagingPerOrder ?? 0),
+    paymentFeePct: Number(row?.paymentFeePct ?? FEE_DEFAULTS.paymentFeePct),
+    paymentFeeFixed: Number(row?.paymentFeeFixed ?? FEE_DEFAULTS.paymentFeeFixed),
+    shippingCostPerOrder: Number(row?.shippingCostPerOrder ?? FEE_DEFAULTS.shippingCostPerOrder),
+    packagingPerOrder: Number(row?.packagingPerOrder ?? FEE_DEFAULTS.packagingPerOrder),
+    feeIsDefault: {
+      paymentFeePct: row?.paymentFeePct == null,
+      paymentFeeFixed: row?.paymentFeeFixed == null,
+      shippingCostPerOrder: row?.shippingCostPerOrder == null,
+      packagingPerOrder: row?.packagingPerOrder == null,
+    },
     updatedBy: row?.updatedBy ?? null,
     updatedAt: row?.updatedAt ?? null,
   };

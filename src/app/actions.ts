@@ -41,7 +41,8 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     return { ...keep, error: "An account with this email already exists. Please log in." };
   }
 
-  const role = isAdminEmail(email) ? "ADMIN" : "USER";
+  const invite = await db.approvedEmail.findUnique({ where: { email } });
+  const role = isAdminEmail(email) || invite?.role === "ADMIN" ? "ADMIN" : "USER";
   const user = await db.user.create({
     data: { email, name, role, passwordHash: await bcrypt.hash(password, 12) },
   });
@@ -69,13 +70,17 @@ export async function addApprovedEmail(_: FormState, formData: FormData): Promis
   const admin = await requireAdmin();
   const parsed = emailSchema.safeParse(formData.get("email"));
   if (!parsed.success) return { error: "Enter a valid email." };
+  const role = formData.get("role") === "ADMIN" ? "ADMIN" : "USER";
+  if (isAdminEmail(parsed.data)) return { error: "That email is already a main admin." };
   await db.approvedEmail.upsert({
     where: { email: parsed.data },
-    update: {},
-    create: { email: parsed.data, addedBy: admin.email },
+    update: { role },
+    create: { email: parsed.data, role, addedBy: admin.email },
   });
+  // if they already have an account, the new role applies right away
+  await db.user.updateMany({ where: { email: parsed.data }, data: { role } });
   revalidatePath("/admin");
-  return { ok: `${parsed.data} can now sign up.` };
+  return { ok: `${parsed.data} can now sign up as ${role === "ADMIN" ? "an admin" : "a client"}.` };
 }
 
 export async function removeApprovedEmail(formData: FormData) {
@@ -84,6 +89,16 @@ export async function removeApprovedEmail(formData: FormData) {
   if (!email || isAdminEmail(email)) return;
   await db.approvedEmail.deleteMany({ where: { email } });
   // Removing approval also removes the account, so access stops immediately.
-  await db.user.deleteMany({ where: { email, role: "USER" } });
+  await db.user.deleteMany({ where: { email } });
+  revalidatePath("/admin");
+}
+
+export async function changeRole(formData: FormData) {
+  await requireAdmin();
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+  const role = formData.get("role") === "ADMIN" ? "ADMIN" : "USER";
+  if (!email || isAdminEmail(email)) return;
+  await db.approvedEmail.updateMany({ where: { email }, data: { role } });
+  await db.user.updateMany({ where: { email }, data: { role } });
   revalidatePath("/admin");
 }

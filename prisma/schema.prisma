@@ -24,6 +24,7 @@ model User {
 model ApprovedEmail {
   id        String   @id @default(cuid())
   email     String   @unique
+  role      Role     @default(USER) // USER = client (dashboard + costs), ADMIN = also Access & connections
   addedBy   String?
   createdAt DateTime @default(now())
 }
@@ -123,10 +124,11 @@ model CostSettings {
   mixBuyoutPct        Decimal  @default(33.34) @db.Decimal(5, 2) // share of sales, used to weight the blend
   mixConsignPct       Decimal  @default(33.33) @db.Decimal(5, 2)
   mixVendorPct        Decimal  @default(33.33) @db.Decimal(5, 2)
-  paymentFeePct       Decimal  @default(2.9) @db.Decimal(5, 2)
-  paymentFeeFixed     Decimal  @default(0.30) @db.Decimal(8, 2)
-  shippingCostPerOrder Decimal @default(0) @db.Decimal(8, 2)
-  packagingPerOrder   Decimal  @default(0) @db.Decimal(8, 2)
+  // null = not set by the client, so the default is used (2.9%, $0.30, $0, $0)
+  paymentFeePct       Decimal? @db.Decimal(5, 2)
+  paymentFeeFixed     Decimal? @db.Decimal(8, 2)
+  shippingCostPerOrder Decimal? @db.Decimal(8, 2)
+  packagingPerOrder   Decimal? @db.Decimal(8, 2)
   updatedBy           String?
   updatedAt           DateTime @updatedAt
 }

@@ -12,6 +12,13 @@ function num(v: FormDataEntryValue | null, min: number, max: number, fallback: n
   return Math.min(max, Math.max(min, n));
 }
 
+function optNum(v: FormDataEntryValue | null, min: number, max: number) {
+  const raw = String(v ?? "").replace(/[$,%\s]/g, "");
+  if (raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+}
+
 export async function saveCosts(form: FormData) {
   const session = await requireUser();
   const data = {
@@ -22,10 +29,11 @@ export async function saveCosts(form: FormData) {
     mixBuyoutPct: num(form.get("mixBuyoutPct"), 0, 100, 33.34),
     mixConsignPct: num(form.get("mixConsignPct"), 0, 100, 33.33),
     mixVendorPct: num(form.get("mixVendorPct"), 0, 100, 33.33),
-    paymentFeePct: num(form.get("paymentFeePct"), 0, 20, 2.9),
-    paymentFeeFixed: num(form.get("paymentFeeFixed"), 0, 10, 0.3),
-    shippingCostPerOrder: num(form.get("shippingCostPerOrder"), 0, 10000, 0),
-    packagingPerOrder: num(form.get("packagingPerOrder"), 0, 10000, 0),
+    // empty box = not set, so the dashboard uses the default
+    paymentFeePct: optNum(form.get("paymentFeePct"), 0, 20),
+    paymentFeeFixed: optNum(form.get("paymentFeeFixed"), 0, 10),
+    shippingCostPerOrder: optNum(form.get("shippingCostPerOrder"), 0, 10000),
+    packagingPerOrder: optNum(form.get("packagingPerOrder"), 0, 10000),
     updatedBy: session.email,
   };
   await db.costSettings.upsert({ where: { id: "default" }, update: data, create: { id: "default", ...data } });

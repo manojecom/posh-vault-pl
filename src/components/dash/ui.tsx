@@ -30,7 +30,7 @@ export function Kpi({ label, value, sub, tone, hint }: { label: string; value: R
 }
 
 /** Ranked horizontal bars: one hue, value and share labelled in text. */
-export function BarList({ rows, total, empty = "No orders in this range" }: { rows: { name: string; revenue: number; orders: number }[]; total: number; empty?: string }) {
+export function BarList({ rows, total, empty = "No orders in this range", color }: { rows: { name: string; revenue: number; orders: number }[]; total: number; empty?: string; color?: string }) {
   if (!rows.length) return <p className="text-sm text-ink-3">{empty}</p>;
   const max = Math.max(...rows.map((r) => r.revenue), 1);
   return (
@@ -44,7 +44,7 @@ export function BarList({ rows, total, empty = "No orders in this range" }: { ro
             </span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-mist">
-            <div className="h-1.5 rounded-full bg-brand" style={{ width: `${Math.max(1, (r.revenue / max) * 100)}%` }} />
+            <div className="h-1.5 rounded-full bg-brand" style={{ width: `${Math.max(1, (r.revenue / max) * 100)}%`, ...(color ? { background: color } : {}) }} />
           </div>
         </li>
       ))}

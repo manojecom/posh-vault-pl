@@ -1,0 +1,1 @@
+ALTER TABLE "ApprovedEmail" ADD COLUMN "role" "Role" NOT NULL DEFAULT 'USER';
