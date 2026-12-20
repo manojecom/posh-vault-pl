@@ -5,7 +5,7 @@ import BarChart from "@/components/dash/BarChart";
 import RangePicker from "@/components/dash/RangePicker";
 import { BarList, Card, Kpi, Pill, Table } from "@/components/dash/ui";
 import ExpenseForm from "@/app/costs/ExpenseKind";
-import { KlaviyoLogo, LedgerIcon, MetaLogo, ShopifyLogo, SummaryIcon } from "@/components/dash/logos";
+import { KlaviyoLogo, KlaviyoMark, LedgerIcon, MetaLogo, ShopifyLogo, SummaryIcon } from "@/components/dash/logos";
 import { requireUser } from "@/lib/auth";
 import { resolveRange, TZ } from "@/lib/dates";
 import { ago, count, money, pct, prettyDay, ratio } from "@/lib/format";
@@ -71,11 +71,11 @@ function PlRow({ label, value, strong, minus, note, sub }: { label: string; valu
 }
 
 const SECTIONS = {
-  overview: { label: "Summary", Icon: SummaryIcon },
-  pl: { label: "Profit & Loss", Icon: LedgerIcon },
-  shopify: { label: "Shopify", Icon: ShopifyLogo },
-  meta: { label: "Meta Ads", Icon: MetaLogo },
-  klaviyo: { label: "Klaviyo", Icon: KlaviyoLogo },
+  overview: { label: "Summary", Icon: SummaryIcon, NavIcon: SummaryIcon },
+  pl: { label: "Profit & Loss", Icon: LedgerIcon, NavIcon: LedgerIcon },
+  shopify: { label: "Shopify", Icon: ShopifyLogo, NavIcon: ShopifyLogo },
+  meta: { label: "Meta Ads", Icon: MetaLogo, NavIcon: MetaLogo },
+  klaviyo: { label: "Klaviyo", Icon: KlaviyoLogo, NavIcon: KlaviyoMark },
 } as const;
 type SectionKey = keyof typeof SECTIONS;
 
@@ -86,8 +86,8 @@ function Section({ id, title, sub, right, children }: { id: SectionKey; title: s
     <section id={id} className="scroll-mt-16 rounded-xl border border-line-2 bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-2">
-            <Icon size={22} />
+          <span className="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface px-2 text-ink-2">
+            <Icon size={id === "klaviyo" ? 16 : 22} />
           </span>
           <div>
             <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
@@ -106,7 +106,7 @@ function SectionNav() {
     <nav aria-label="Dashboard sections" className="sticky top-0 z-20 -mx-4 border-b border-line bg-bg/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
       <ul className="flex gap-6 overflow-x-auto text-sm">
         {(Object.keys(SECTIONS) as SectionKey[]).map((k) => {
-          const { label, Icon } = SECTIONS[k];
+          const { label, NavIcon: Icon } = SECTIONS[k];
           return (
             <li key={k}>
               <a href={`#${k}`} className="flex items-center gap-2 whitespace-nowrap border-b-2 border-transparent py-3 font-medium text-ink-3 hover:border-ink-3 hover:text-ink">
@@ -123,7 +123,7 @@ function SectionNav() {
 
 function HeroTile({ label, value, sub, tone, source }: { label: string; value: string; sub: React.ReactNode; tone?: "good" | "bad" | "muted"; source?: SectionKey }) {
   const color = tone === "good" ? "text-[#067647]" : tone === "bad" ? "text-[#b42318]" : tone === "muted" ? "text-ink-3" : "text-ink";
-  const Icon = source ? SECTIONS[source].Icon : null;
+  const Icon = source ? SECTIONS[source].NavIcon : null;
   return (
     <div className="rounded-lg border border-line bg-surface p-5">
       <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-ink-3">
