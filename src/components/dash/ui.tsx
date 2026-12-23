@@ -3,7 +3,7 @@ import { money, pct } from "@/lib/format";
 
 export function Card({ title, subtitle, action, children, className = "" }: { title?: string; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface p-5 ${className}`}>
+    <section className={`min-w-0 rounded-xl border border-line bg-surface p-4 sm:p-5 ${className}`}>
       {(title || action) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -21,9 +21,9 @@ export function Card({ title, subtitle, action, children, className = "" }: { ti
 export function Kpi({ label, value, sub, tone, hint }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" | "muted"; hint?: string }) {
   const color = tone === "good" ? "text-[#067647]" : tone === "bad" ? "text-[#b42318]" : tone === "muted" ? "text-ink-3" : "text-ink";
   return (
-    <div className="rounded-xl border border-line bg-surface p-4" title={hint}>
+    <div className="min-w-0 rounded-xl border border-line bg-surface p-4" title={hint}>
       <div className="text-xs font-medium uppercase tracking-wide text-ink-3">{label}</div>
-      <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
+      <div className={`mt-1.5 text-xl font-semibold tabular-nums sm:text-2xl ${color}`}>{value}</div>
       {sub && <div className="mt-1 text-xs text-ink-3">{sub}</div>}
     </div>
   );
@@ -56,7 +56,7 @@ export function Table({ head, rows, empty = "Nothing to show yet", align }: { he
   if (!rows.length) return <p className="text-sm text-ink-3">{empty}</p>;
   const cls = (i: number) => (align?.[i] === "r" || (align === undefined && i > 0) ? "text-right tabular-nums" : "text-left");
   return (
-    <div className="-mx-5 overflow-x-auto px-5">
+    <div className="-mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-line text-xs uppercase tracking-wide text-ink-3">
@@ -87,7 +87,7 @@ export function Pill({ state, children }: { state: "ok" | "warn" | "off"; childr
   const c = state === "ok" ? "bg-[#ecfdf3] text-[#067647] border-[#abefc6]" : state === "warn" ? "bg-[#fffaeb] text-[#b54708] border-[#fedf89]" : "bg-bg text-ink-3 border-line";
   const icon = state === "ok" ? "●" : state === "warn" ? "▲" : "○";
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${c}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs ${c}`}>
       <span aria-hidden>{icon}</span>
       {children}
     </span>

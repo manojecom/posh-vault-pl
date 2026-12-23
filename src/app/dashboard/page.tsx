@@ -83,8 +83,8 @@ type SectionKey = keyof typeof SECTIONS;
 function Section({ id, title, sub, right, children }: { id: SectionKey; title: string; sub?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode }) {
   const { Icon } = SECTIONS[id];
   return (
-    <section id={id} className="scroll-mt-16 rounded-xl border border-line-2 bg-surface">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+    <section id={id} className="min-w-0 scroll-mt-16 rounded-xl border border-line-2 bg-surface">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div className="flex items-center gap-3">
           <span className="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface px-2 text-ink-2">
             <Icon size={id === "klaviyo" ? 16 : 22} />
@@ -104,7 +104,7 @@ function Section({ id, title, sub, right, children }: { id: SectionKey; title: s
 function SectionNav() {
   return (
     <nav aria-label="Dashboard sections" className="sticky top-0 z-20 -mx-4 border-b border-line bg-bg/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
-      <ul className="flex gap-6 overflow-x-auto text-sm">
+      <ul className="flex gap-5 overflow-x-auto text-sm [scrollbar-width:none] sm:gap-6">
         {(Object.keys(SECTIONS) as SectionKey[]).map((k) => {
           const { label, NavIcon: Icon } = SECTIONS[k];
           return (
@@ -125,13 +125,13 @@ function HeroTile({ label, value, sub, tone, source }: { label: string; value: s
   const color = tone === "good" ? "text-[#067647]" : tone === "bad" ? "text-[#b42318]" : tone === "muted" ? "text-ink-3" : "text-ink";
   const Icon = source ? SECTIONS[source].NavIcon : null;
   return (
-    <div className="rounded-lg border border-line bg-surface p-5">
+    <div className="min-w-0 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-ink-3">
         {Icon && <Icon size={13} />}
         {label}
       </div>
-      <div className={`mt-2 text-3xl font-semibold tabular-nums tracking-tight ${color}`}>{value}</div>
-      <div className="mt-1.5 text-sm text-ink-3">{sub}</div>
+      <div className={`mt-2 text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl ${color}`}>{value}</div>
+      <div className="mt-1.5 text-xs text-ink-3 sm:text-sm">{sub}</div>
     </div>
   );
 }
@@ -154,7 +154,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <div className="min-h-screen bg-bg text-ink">
       <Header email={session.email} isAdmin={session.role === "ADMIN"} />
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Profit &amp; Loss Dashboard</h1>
@@ -181,7 +181,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <SectionNav />
 
         <Section id="overview" title="Performance Summary" sub="Key results for the selected period">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <HeroTile
               source="shopify"
               label="Revenue"
@@ -270,7 +270,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <span className="tabular-nums">{pct(r.pl.netMarginPct)}</span>
             </div>
           </Card>
-            <div className="space-y-4 lg:col-span-3">
+            <div className="min-w-0 space-y-4 lg:col-span-3">
               <Card title="Daily Net Profit" subtitle="After product cost, fees, shipping, ad spend and expenses">
                 <BarChart label="Net profit by day" data={r.daily.map((d) => ({ date: d.date, value: d.net }))} color="var(--accent-deep)" />
               </Card>

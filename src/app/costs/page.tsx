@@ -73,7 +73,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="min-h-screen bg-bg text-ink">
       <Header email={session.email} isAdmin={session.role === "ADMIN"} />
-      <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
         <div>
           <h1 className="text-2xl font-semibold">Costs &amp; expenses</h1>
           <p className="mt-1 text-sm text-ink-3">Two steps. Both feed the P&amp;L on the dashboard and turn revenue into net profit.</p>
@@ -114,7 +114,17 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
         {tab === "costs" ? (
           <>
             <Card title="Where each number comes from">
-              <div className="-mx-5 overflow-x-auto">
+              <ul className="-mx-4 divide-y divide-line border-t border-line text-sm sm:hidden">
+                {sources.map((s) => (
+                  <li key={s.item} className="space-y-1 px-4 py-3">
+                    <div className="font-medium text-ink">{s.item}</div>
+                    <div className="text-ink-2"><span className="text-xs text-ink-3">From: </span>{s.from}</div>
+                    <div className="text-ink-2"><span className="text-xs text-ink-3">If not available: </span>{s.missing}</div>
+                    <div className="text-ink-2"><span className="text-xs text-ink-3">Shown on: </span>{s.shows}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="-mx-5 hidden overflow-x-auto sm:block">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-ink-3">
                     <tr className="border-b border-line">
@@ -158,7 +168,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 </div>
 
                 <div className="mt-4 overflow-hidden rounded-lg border border-line">
-                  <div className="grid grid-cols-[1fr_6.5rem_6.5rem] gap-3 bg-mist px-3 py-2 text-xs font-medium text-ink-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] gap-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_6.5rem] sm:gap-3 bg-mist px-3 py-2 text-xs font-medium text-ink-3">
                     <span>Business model</span>
                     <span>Margin</span>
                     <span>Share of sales</span>
@@ -168,7 +178,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                     { label: "Consignment", m: "marginConsignPct", x: "mixConsignPct", mv: c.marginConsignPct, xv: c.mixConsignPct },
                     { label: "Vendor inventory", m: "marginVendorPct", x: "mixVendorPct", mv: c.marginVendorPct, xv: c.mixVendorPct },
                   ].map((row) => (
-                    <div key={row.m} className="grid grid-cols-[1fr_6.5rem_6.5rem] items-center gap-3 border-t border-line px-3 py-1.5 text-sm">
+                    <div key={row.m} className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_6.5rem] sm:gap-3 border-t border-line px-3 py-1.5 text-sm">
                       <span className="font-medium">{row.label}</span>
                       <div className="relative">
                         <input name={row.m} defaultValue={row.mv} inputMode="decimal" aria-label={`${row.label} margin`} className={input + " mt-0 py-1.5"} />
@@ -198,7 +208,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               </Card>
 
               <div className="flex items-center gap-3">
-                <button className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save step 1</button>
+                <button className="shrink-0 whitespace-nowrap rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save step 1</button>
                 {c.updatedAt && (
                   <span className="text-xs text-ink-3">
                     Last saved {c.updatedAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" })}
@@ -229,7 +239,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               {expenses.length === 0 ? (
                 <p className="text-sm text-ink-3">None yet.</p>
               ) : (
-                <ul className="-mx-5 divide-y divide-line border-t border-line">
+                <ul className="-mx-4 divide-y divide-line border-t border-line sm:-mx-5">
                   {expenses.map((e) => {
                     const d = describeExpense(e);
                     return (

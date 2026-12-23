@@ -20,7 +20,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <div className="min-h-screen bg-bg text-ink">
       <Header email={session.email} isAdmin />
-      <main className="mx-auto max-w-3xl px-6 py-10">
+      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
         {shopify === "connected" && (
           <p className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
             Shopify connected successfully.
@@ -30,18 +30,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <ul className="mt-4 divide-y divide-line rounded-xl border border-line bg-surface">
           {connections.map((c) => (
             <li key={c.name} className="flex items-center justify-between gap-4 px-4 py-3">
-              <div>
+              <div className="min-w-0">
                 <p className="font-medium">{c.name}</p>
                 <p className="text-xs text-ink-4">{c.detail}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center gap-3">
                 {c.name === "Shopify" && (
-                  <a href="/api/shopify/auth" className="text-sm font-medium text-brand hover:underline">
+                  <a href="/api/shopify/auth" className="whitespace-nowrap text-sm font-medium text-brand hover:underline">
                     {c.state === "connected" ? "Reconnect" : "Connect Shopify"}
                   </a>
                 )}
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     c.state === "connected"
                       ? "bg-emerald-50 text-emerald-700"
                       : c.state === "error"

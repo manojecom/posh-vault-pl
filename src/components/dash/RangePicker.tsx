@@ -38,16 +38,16 @@ export default function RangePicker({ preset, from, to }: { preset: string; from
       </div>
       {open && (
         <form
-          className="flex items-center gap-2 text-sm"
+          className="flex w-full flex-wrap items-center gap-2 text-sm sm:w-auto"
           onSubmit={(e) => {
             e.preventDefault();
             go(`range=custom&from=${f}&to=${t}`);
           }}
         >
-          <input type="date" value={f} max={t} onChange={(e) => setF(e.target.value)} className="rounded-md border border-line bg-surface px-2 py-1.5" aria-label="From" />
+          <input type="date" value={f} max={t} onChange={(e) => setF(e.target.value)} className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1.5 sm:flex-none" aria-label="From" />
           <span className="text-ink-3">to</span>
-          <input type="date" value={t} min={f} onChange={(e) => setT(e.target.value)} className="rounded-md border border-line bg-surface px-2 py-1.5" aria-label="To" />
-          <button className="rounded-md bg-brand px-3 py-1.5 text-white hover:bg-brand-700">Apply</button>
+          <input type="date" value={t} min={f} onChange={(e) => setT(e.target.value)} className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1.5 sm:flex-none" aria-label="To" />
+          <button className="w-full rounded-md bg-brand px-3 py-1.5 text-white hover:bg-brand-700 sm:w-auto">Apply</button>
         </form>
       )}
     </div>
